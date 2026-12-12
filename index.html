@@ -2,15 +2,44 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0a0c">
+<meta name="description" content="CROWNFALL: a pixel-art chess roguelike.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="CROWNFALL">
 <title>CROWNFALL</title>
-<link rel="icon" href="data:,">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="screen" width="384" height="216" tabindex="0"></canvas>
 <noscript>CROWNFALL needs JavaScript.</noscript>
+
+<div id="safe-probe" aria-hidden="true"></div>
+
+<div id="rotate" role="alert">
+  <svg id="rotate-phone" viewBox="0 0 24 24" width="96" height="96" shape-rendering="crispEdges" aria-hidden="true">
+    <rect x="6" y="1" width="12" height="22" fill="#c9c1c7"/>
+    <rect x="7" y="2" width="10" height="20" fill="#1a171d"/>
+    <rect x="10" y="3" width="4" height="1" fill="#6b636f"/>
+    <rect x="10" y="7" width="4" height="2" fill="#e0a040"/>
+    <rect x="9" y="9" width="6" height="2" fill="#e0a040"/>
+    <rect x="9" y="11" width="6" height="1" fill="#b08d3c"/>
+    <rect x="10" y="20" width="4" height="1" fill="#6b636f"/>
+  </svg>
+  <div class="r-title">ROTATE YOUR DEVICE</div>
+  <div class="r-sub">CROWNFALL IS PLAYED IN LANDSCAPE</div>
+  <button id="rotate-fs" type="button">TAP TO PLAY FULLSCREEN</button>
+</div>
+
+<div id="install-pill" hidden>
+  <button id="install-go" type="button">INSTALL CROWNFALL</button><button id="install-x" type="button" aria-label="Dismiss">X</button>
+</div>
+
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
