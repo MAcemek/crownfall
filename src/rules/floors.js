@@ -148,27 +148,61 @@ function attempt(run) {
     for (const y of rows) for (let x = 0; x < 8; x++) if (!taken.has(key(x, y))) t.push([x, y]);
     return rngShuffle(run, t);
   };
+  // Late floors (balanced): top up with whichever officer is least represented so the mix stays varied;
+  // earlier floors keep the plain knight/pawn fill.
+  const balanced = floor >= CONFIG.floors.balanceFrom;
+  const W = CONFIG.floors.balanceWeights;
+  const countOf = (t) => plan.filter((e) => e[0] === t).length;
+  const fillType = () => {
+    if (balanced) {
+      const opts = ['knight', 'bishop', 'rook'].filter((t) => allowed.has(t) && PIECES[t].value <= rem);
+      if (opts.length) return opts.sort((a, b) => countOf(a) / W[a] - countOf(b) / W[b])[0];
+      return 'pawn';
+    }
+    return rem >= PIECES.knight.value && floor >= CONFIG.floors.fillKnightFrom ? 'knight' : 'pawn';
+  };
   for (const [x, y] of [...free([1, 2]), ...free([0])]) {
     if (rem <= 0 || plan.length >= cap) break;
-    if (rem >= PIECES.knight.value && floor >= CONFIG.floors.fillKnightFrom) { place('knight', x, y); rem -= PIECES.knight.value; continue; }
-    place('pawn', x, y);
-    rem -= PIECES.pawn.value;
+    const t = fillType();
+    place(t, x, y);
+    rem -= PIECES[t].value;
   }
-  // Budget the piece cap left unspent becomes stronger pieces: promote the weakest first, one step
-  // at a time (pawn -> knight -> rook -> queen, bishop -> rook), never past the tier or queen caps.
+  // Budget the piece cap left unspent becomes stronger pieces, one step at a time, never past the tier or
+  // queen caps. Early floors promote the weakest first (pawn -> knight -> rook -> queen, bishop -> rook).
+  // Late floors (balanced) promote towards whichever type is least represented, so the mix stays varied
+  // (pawn -> knight | bishop, knight | bishop -> rook, rook -> queen), and each conversion lands on the piece
+  // whose square suits it: knights up front, bishops and rooks behind, rooks on the flanks.
   const UP = { pawn: 'knight', knight: 'rook', bishop: 'rook', rook: 'queen' };
+  const UPS = { pawn: ['knight', 'bishop'], knight: ['rook'], bishop: ['rook'], rook: ['queen'] };
+  const FIT = {
+    knight: (e) => e[2],
+    bishop: (e) => 2 - e[2],
+    rook: (e) => 2 - e[2] + (e[1] === 0 || e[1] === 7 ? 1 : 0),
+    queen: (e) => 2 - e[2],
+  };
+  const feasible = (e, to) => allowed.has(to) && !(to === 'queen' && queens >= qCap) && PIECES[to].value - PIECES[e[0]].value <= rem;
   while (rem >= 2) {
-    const cands = plan.filter((e) => {
-      const to = UP[e[0]];
-      if (!to || !allowed.has(to)) return false;
-      if (to === 'queen' && queens >= qCap) return false;
-      return PIECES[to].value - PIECES[e[0]].value <= rem;
-    });
-    if (!cands.length) break;
-    const low = Math.min(...cands.map((e) => PIECES[e[0]].value));
-    const pool = cands.filter((e) => PIECES[e[0]].value === low);
-    const e = pool[rngInt(run, pool.length)];
-    const to = UP[e[0]];
+    let e;
+    let to;
+    if (balanced) {
+      const opts = [];
+      for (const q of plan) for (const t of UPS[q[0]] || []) if (feasible(q, t)) opts.push([q, t]);
+      if (!opts.length) break;
+      const best = Math.min(...opts.map(([, t]) => countOf(t) / W[t]));
+      const tops = opts.filter(([, t]) => countOf(t) / W[t] === best);
+      to = tops[0][1];
+      const pool0 = tops.filter(([, t]) => t === to);
+      const fit = Math.max(...pool0.map(([q]) => FIT[to](q)));
+      const pool = pool0.filter(([q]) => FIT[to](q) === fit);
+      e = pool[rngInt(run, pool.length)][0];
+    } else {
+      const cands = plan.filter((q) => feasible(q, UP[q[0]] || 'none'));
+      if (!cands.length) break;
+      const low = Math.min(...cands.map((q) => PIECES[q[0]].value));
+      const pool = cands.filter((q) => PIECES[q[0]].value === low);
+      e = pool[rngInt(run, pool.length)];
+      to = UP[e[0]];
+    }
     rem -= PIECES[to].value - PIECES[e[0]].value;
     if (to === 'queen') queens++;
     e[0] = to;

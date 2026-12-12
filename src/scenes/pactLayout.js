@@ -39,7 +39,7 @@ export function layout(iw) {
   const descY = rarityY + 10;
   const ownedY = descY + LINE * r.boonDesc;
   const dividerY = ownedY + 10;
-  const burdenY = dividerY + 4;
+  const burdenY = dividerY + 6;
   const burdenDescY = burdenY + Math.max(12, LINE * r.burdenName - 2) + 2;
   const bottom = burdenDescY + LINE * (r.burdenDesc - 1) + 6;
   return { ...r, nameY, rarityY, descY, ownedY, dividerY, burdenY, burdenDescY, bottom };

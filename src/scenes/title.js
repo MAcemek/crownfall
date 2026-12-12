@@ -43,6 +43,7 @@ export function createTitle(app) {
   let saved = hasSavedRun();
   let asc = 0;
   let impacted = false;
+  let installed = false;
   const params = app.params;
 
   function newSeed() {
@@ -90,6 +91,16 @@ export function createTitle(app) {
       },
       { label: 'HOW TO PLAY', onSelect: () => app.push(app.make.howto(app)) },
       { label: 'CODEX', onSelect: () => app.push(app.make.codex(app)) },
+      {
+        label: 'INSTALL APP',
+        hidden: () => !(app.canInstall && !installed),
+        onSelect: () => {
+          Promise.resolve(app.install()).then((r) => {
+            if (r === 'accepted') installed = true;
+            menu.clampSel();
+          });
+        },
+      },
       { label: 'SETTINGS', onSelect: () => app.push(app.make.settings(app)) },
       { label: 'QUIT', onSelect: () => app.setRoot(app.make.quit(app)) },
     ],

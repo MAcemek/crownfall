@@ -19,7 +19,7 @@ const DEFAULTS = {
     regent: { hp: 30, cdMax: 3, value: 0 },
   },
   floors: {
-    budgets: [8, 10, 15, 18, 22, 25, 33, 38, 45, 52, 57, 62],
+    budgets: [8, 10, 15, 18, 22, 25, 33, 38, 45, 56, 64, 68],
     bossFloor: 13,
     maxPieces: 16, // incl. the king; budget beyond this is spent promoting pieces
     sanctuaryFloors: [4, 8],
@@ -29,6 +29,8 @@ const DEFAULTS = {
     queenLateFrom: 10,
     queenCapLate: 2,
     fillKnightFrom: 2,
+    balanceFrom: 9, // floors from here balance knights / bishops / rooks (fill and over-cap promotion)
+    balanceWeights: { knight: 1, bishop: 1, rook: 1.25, queen: 1.5 },
     kingXMin: 2,
     kingXSpan: 4,
     initialCdBase: 2,

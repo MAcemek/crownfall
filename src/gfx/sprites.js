@@ -398,17 +398,52 @@ export function drawCrownSprite(ctx, cx, cy, rot = 0, alpha = 1) {
   ctx.restore();
 }
 
-/** Half-scale roster icon, top-left at (x,y). */
+// Hand-drawn regent portraits (crown + hollow face) used wherever a half-scale sprite would be unreadable.
+// 16x14 for the end screen and 12x10 for roster rows; both include a 1px margin for the baked outline.
+const REGENT_MINI_LARGE = bake([
+  '................',
+  '.......ww.......',
+  '..w....bb....w..',
+  '..b..w.bb.w..b..',
+  '..bb.bbbbbb.bb..',
+  '..bbbbbbbbbbbb..',
+  '..ffffffffffff..',
+  '...fiiiiiiiif...',
+  '...firriirrif...',
+  '...firriirrif...',
+  '...fiiiiiiiif...',
+  '....fiiaaiif....',
+  '.....ffffff.....',
+  '................',
+], 16, 14);
+const REGENT_MINI_SMALL = bake([
+  '............',
+  '..w..ww..w..',
+  '..b..bb..b..',
+  '..bbbbbbbb..',
+  '..ffffffff..',
+  '..firiirif..',
+  '..fiiiiiif..',
+  '...fiaaif...',
+  '....ffff....',
+  '............',
+], 12, 10);
+
+/** Half-scale roster icon, top-left at (x,y). The regent uses a dedicated portrait (opts.large for 16x14). */
 export function drawMini(ctx, type, x, y, opts = {}) {
-  const s = SPR[type] || SPR.pawn;
-  const k = 0.5;
-  const sh = type === 'regent' ? 24 : s.h; // the regent is cropped to crown + shoulders so it stays readable
-  const dw = Math.round(s.w * k);
-  const dh = Math.round(sh * k);
   const pa = ctx.globalAlpha;
   ctx.globalAlpha = pa * (opts.alpha ?? 1);
+  if (type === 'regent') {
+    const cv = opts.large ? REGENT_MINI_LARGE : REGENT_MINI_SMALL;
+    ctx.drawImage(cv, x, y);
+    ctx.globalAlpha = pa;
+    return { w: cv.width, h: cv.height };
+  }
+  const s = SPR[type] || SPR.pawn;
+  const dw = Math.round(s.w * 0.5);
+  const dh = Math.round(s.h * 0.5);
   const src = opts.tint ? tinted(s, 0, opts.tint) : s.cv[0];
-  ctx.drawImage(src, 0, 0, s.w, sh, x, y, dw, dh);
+  ctx.drawImage(src, 0, 0, s.w, s.h, x, y, dw, dh);
   ctx.globalAlpha = pa;
   return { w: dw, h: dh };
 }

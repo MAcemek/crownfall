@@ -119,15 +119,26 @@ export function createEnd(app, { run, newly = [], rank, score, breakdown, practi
       });
       drawText(ctx, 'SLAIN BY KIND', 204, 80, C.EMBER_DARK);
       if (kb) {
+        // wraps onto a second row when the kinds do not fit the panel width (a full victory run has 7)
         let x = 204;
+        let row = 0;
+        let any = false;
         for (const t of TYPES) {
           const n = kb[t] || 0;
           if (!n) continue;
-          const sz = drawMini(ctx, t, x, t === 'regent' ? 90 : 92, t === 'regent' ? {} : { tint: C.FOG });
-          drawText(ctx, `X${n}`, x + sz.w + 2, 98, C.BONE);
-          x += sz.w + 4 + String(n).length * 6 + 8;
+          any = true;
+          const big = t === 'regent';
+          const w = (big ? 16 : 8) + 2 + (String(n).length + 1) * 6 + 8;
+          if (x + w - 8 > 366 && x > 204) {
+            x = 204;
+            row++;
+          }
+          const by = 90 + row * 17;
+          const sz = drawMini(ctx, t, x, big ? by - 1 : by + 2, big ? { large: true } : { tint: C.FOG });
+          drawText(ctx, `X${n}`, x + sz.w + 2, by + 8, C.BONE);
+          x += w;
         }
-        if (x === 204) drawText(ctx, 'NONE', 204, 94, C.ASH);
+        if (!any) drawText(ctx, 'NONE', 204, 94, C.ASH);
       } else drawText(ctx, 'KILLS ' + (st.kills || 0), 204, 94, C.BONE);
       // upgrades
       panel(ctx, 12, 130, 360, 58, { shadow: false });

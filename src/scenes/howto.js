@@ -197,7 +197,7 @@ export function createHowTo(app) {
       app.audio.sfx('uiMove');
     }
   };
-  const nav = () => ({ prev: { x: 20, y: 194, w: 60, h: 16 }, next: { x: 304, y: 194, w: 60, h: 16 }, exit: { x: 162, y: 194, w: 60, h: 16 } });
+  const nav = () => ({ prev: { x: 20, y: 189, w: 60, h: 15 }, next: { x: 304, y: 189, w: 60, h: 15 }, exit: { x: 162, y: 189, w: 60, h: 15 } });
   const inR = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
   return {
     overlay: true,
@@ -222,12 +222,12 @@ export function createHowTo(app) {
         }
         ty += 5;
       }
-      drawText(ctx, `${page + 1} / ${PAGES.length}`, 192, 182, C.EMBER, { align: 'center' });
+      drawText(ctx, `${page + 1} / ${PAGES.length}`, 192, 176, C.EMBER, { align: 'center' });
       const n = nav();
       const m = app.input.mouse;
       const btn = (r, label, on) => {
         panel(ctx, r.x, r.y, r.w, r.h, { fill: C.SHADOW, border: on && inR(r, m.x, m.y) ? C.EMBER : on ? C.ASH : C.STONE, shadow: false });
-        drawText(ctx, label, r.x + r.w / 2, r.y + 5, on ? C.BONE : C.ASH, { align: 'center' });
+        drawText(ctx, label, r.x + r.w / 2, r.y + 4, on ? C.BONE : C.ASH, { align: 'center' });
       };
       btn(n.prev, '< PREV', page > 0);
       btn(n.next, 'NEXT >', page < PAGES.length - 1);

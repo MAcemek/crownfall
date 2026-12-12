@@ -1571,7 +1571,9 @@ export class GameScene {
     else this.drawIconGrid(ctx, run.boons, 4, y, 7, false);
 
     // right panel: roster
-    const pieces = [...vm.ents.values()].sort((a, b) => ((R.PIECES[b.type] || {}).value || 0) - ((R.PIECES[a.type] || {}).value || 0) || a.id - b.id);
+    // the objective (king / regent) always leads the roster, even though its piece value is 0
+    const rank = (t) => (t === 'regent' ? 200 : t === 'king' ? 100 : (R.PIECES[t] || {}).value || 0);
+    const pieces = [...vm.ents.values()].sort((a, b) => rank(b.type) - rank(a.type) || a.id - b.id);
     let ry = 24;
     drawText(ctx, 'THE COURT', 282, ry, C.EMBER_DARK);
     divider(ctx, 282, ry + 8, 98, C.DEEP);

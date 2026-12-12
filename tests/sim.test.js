@@ -21,7 +21,8 @@ test('random-legal-action bot over 200 seeds', () => {
 
 // Balance guard. The sim is fully deterministic, so these bands are stable until the rules or the
 // tuning in src/rules/config.js change. v1 (random picks): boss reached 78%, wins 11%.
-// Now (16-piece cap, spare budget promotes pieces): smart picks boss 44% / wins 5.7%; random picks 24.3% / 2.0%.
+// Before the late-floor rebalance (16-piece cap, knight-heavy floors 11-12): smart picks boss 44% / wins 5.7%; random picks 24.3% / 2.0%.
+// Now (balanced knight/bishop/rook mix from floor 9, budgets 56/64/68 on floors 10-12): smart picks boss 48.7% / wins 7.0%; random picks 26.3% / 1.0%.
 test('greedy bot, value-based pacts + rerolls, 300 seeds: boss <= 50%, wins 5-12%, no floor-cap hits', async () => {
   const s = summarize(await runGreedy(SEEDS, { mode: 'smart' }));
   console.log(`[sim greedy smart] ${JSON.stringify(s)}`);
