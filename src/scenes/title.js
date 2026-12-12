@@ -4,7 +4,8 @@ import { C, W, makeCanvas, ctx2d } from '../gfx/palette.js';
 import { drawText, measure } from '../gfx/font.js';
 import { drawBackground, drawVignette, Motes, Menu } from '../gfx/draw.js';
 import { Particles } from '../gfx/particles.js';
-import { loadRun, hasSavedRun } from '../core/save.js';
+import { loadRun, hasSavedRun, clearRun } from '../core/save.js';
+import { finishRun, isPractice } from '../core/compat.js';
 
 function crownCanvas() {
   const cv = makeCanvas(24, 14);
@@ -51,6 +52,9 @@ export function createTitle(app) {
   }
 
   function startNew() {
+    // starting over an existing save abandons it: it counts as a death (meta + score)
+    const old = loadRun();
+    if (old) finishRun(app, { ...old, phase: 'dead' }, clearRun, { practice: isPractice(params) });
     const seed = newSeed();
     const base = { seed, ascension: Math.min(asc, app.meta.maxAscension || 0), unlocked: app.meta.unlocked || [] };
     const fp = parseInt(params.get('floor'), 10);
@@ -75,8 +79,8 @@ export function createTitle(app) {
 
   const menu = new Menu(
     [
-      { label: 'CONTINUE', hidden: () => !saved, onSelect: cont },
-      { label: 'NEW RUN', onSelect: startNew },
+      { label: () => (saved ? 'PLAY - CONTINUE' : 'PLAY'), onSelect: () => (saved ? cont() : startNew()) },
+      { label: 'NEW RUN', hidden: () => !saved, onSelect: startNew },
       {
         label: () => `ASCENSION < ${asc} >`,
         hidden: () => !(app.meta.maxAscension > 0),
@@ -84,10 +88,12 @@ export function createTitle(app) {
         onLeft: () => cycle(-1),
         onRight: () => cycle(1),
       },
+      { label: 'HOW TO PLAY', onSelect: () => app.push(app.make.howto(app)) },
       { label: 'CODEX', onSelect: () => app.push(app.make.codex(app)) },
       { label: 'SETTINGS', onSelect: () => app.push(app.make.settings(app)) },
+      { label: 'QUIT', onSelect: () => app.setRoot(app.make.quit(app)) },
     ],
-    { x: 192, y: 124, gap: 14, w: 150, sfx: (n) => app.audio.sfx(n) }
+    { x: 192, y: 110, gap: 12, w: 150, sfx: (n) => app.audio.sfx(n) }
   );
   if (saved) menu.sel = 0;
   else menu.sel = 0;
@@ -190,7 +196,7 @@ export function createTitle(app) {
       const m = app.meta;
       drawText(ctx, `RUNS ${m.runs}  WINS ${m.wins}  BEST FLOOR ${m.bestFloor}`, 4, 206, C.ASH);
       const seedP = params.get('seed');
-      drawText(ctx, seedP !== null ? `SEED ${seedP}` : 'V1.0', W - 4, 206, C.ASH, { align: 'right' });
+      drawText(ctx, seedP !== null ? `SEED ${seedP}` : 'V2.0', W - 4, 206, C.ASH, { align: 'right' });
     },
     key(e) {
       menu.key(e);

@@ -71,7 +71,7 @@ test('piece table matches the spec', () => {
 });
 
 test('boons and burdens: counts, ids, text limits', () => {
-  assert.equal(Object.keys(BOONS).length, 20);
+  assert.equal(Object.keys(BOONS).length, 27);
   assert.equal(Object.keys(BURDENS).length, 16);
   for (const o of [...Object.values(BOONS), ...Object.values(BURDENS)]) {
     assert.ok(o.name && o.desc && o.desc.length <= 38, `${o.id}: ${o.desc}`);
@@ -351,7 +351,7 @@ test('reinforcement types and intervals by floor', () => {
   const t = (floor, burdens = []) => makeRun({ floor, burdens });
   assert.deepEqual([1, 6, 11].map((f) => reinforceInterval(t(f))), [11, 6, 6]);
   assert.equal(reinforceInterval(t(1, ['reinforcements'])), 8);
-  assert.equal(reinforceInterval(t(10, ['reinforcements'])), 4);
+  assert.equal(reinforceInterval(t(10, ['reinforcements'])), 5); // never more often than every 5 turns (WAR LEVY floor)
   const types = (f) => new Set(Array.from({ length: 40 }, (_, i) => { const r = t(f); r.rng = i * 7919 + 1; return reinforceType(r); }));
   assert.deepEqual([...types(2)], ['pawn']);
   assert.deepEqual([...types(5)], ['knight']);

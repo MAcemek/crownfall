@@ -1,33 +1,62 @@
-// End of run: death or victory summary.
+// End of run: score count-up with breakdown, high-score rank, run summary. Never records anything
+// itself: game.js records meta + score exactly once and hands the result in.
 import * as R from '../rules/index.js';
 import { C } from '../gfx/palette.js';
 import { drawText } from '../gfx/font.js';
 import { drawBackground, drawVignette, Motes, Menu, panel } from '../gfx/draw.js';
+import { drawMini, drawBoonIcon } from '../gfx/sprites.js';
 import { Particles } from '../gfx/particles.js';
+import { restartRun, scoreRun, killsByType } from '../core/compat.js';
 
-export function createEnd(app, { run, newly = [] }) {
+const TYPES = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king', 'regent'];
+
+export function createEnd(app, { run, newly = [], rank, score, breakdown, practice = false }) {
   const won = run.phase === 'won';
   const motes = new Motes(40);
   const fx = new Particles();
   let time = 0;
+  let chimed = false;
+  if (score === undefined) {
+    const s = scoreRun(run);
+    score = s.total;
+    breakdown = s.breakdown;
+  }
   const menu = new Menu(
     [
-      { label: 'NEW RUN', onSelect: () => app.setRoot(app.make.game(app, { run: R.newRun({ seed: (Math.random() * 4294967296) >>> 0, ascension: Math.min(run.ascension || 0, app.meta.maxAscension || 0), unlocked: app.meta.unlocked || [] }) })) },
+      {
+        label: 'RESTART',
+        onSelect: () => {
+          const seed = (Math.random() * 4294967296) >>> 0;
+          app.setRoot(app.make.game(app, { run: restartRun(run, seed, app.meta.unlocked || []) }));
+        },
+      },
       { label: 'MAIN MENU', onSelect: () => app.setRoot(app.make.title(app)) },
     ],
-    { x: 192, y: 182, gap: 12, w: 120, sfx: (n) => app.audio.sfx(n) }
+    { x: 192, y: 197, gap: 0, w: 120, sfx: (n) => app.audio.sfx(n) }
   );
+  // two buttons side by side
+  menu.rect = (i) => ({ x: 96 + i * 100, y: 193, w: 92, h: 15 });
+  menu.draw = function (ctx) {
+    this.list().forEach((it, i) => {
+      const r = this.rect(i);
+      const on = i === this.sel;
+      panel(ctx, r.x, r.y, r.w, r.h, { fill: C.SHADOW, border: on ? C.EMBER : C.ASH, shadow: false });
+      drawText(ctx, this.label(it), r.x + r.w / 2, r.y + 4, on ? C.EMBER : C.BONE, { align: 'center' });
+    });
+  };
+  menu.key = function (e) {
+    const c = e.code;
+    if (c === 'ArrowLeft' || c === 'KeyA' || c === 'ArrowUp') this.move(-1);
+    else if (c === 'ArrowRight' || c === 'KeyD' || c === 'ArrowDown') this.move(1);
+    else if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') this.trigger(this.list()[this.sel], 0);
+  };
   const accent = won ? C.EMBER : C.BLOOD;
-  const stats = run.stats || {};
-  const pacts = Math.max(0, (run.boons || []).length);
-  const rowsData = [
-    ['FLOOR REACHED', `${run.floor}/13`],
-    ['KILLS', String(stats.kills || 0)],
-    ['TURNS', String(stats.turns || 0)],
-    ['PACTS TAKEN', String(pacts)],
-    ['ASCENSION', String(run.ascension || 0)],
-    ['SEED', String(run.seed)],
-  ];
+  const st = run.stats || {};
+  const kb = killsByType(run);
+  const bd = breakdown || {};
+  const lines = [
+    ['FLOORS', bd.floors], ['KILLS', bd.kills], ['BOSS', bd.boss], ['VICTORY', bd.victory], ['SPEED', bd.speed], ['DAMAGE', bd.damage],
+  ].filter(([, v]) => typeof v === 'number' && v !== 0);
 
   return {
     enter() {
@@ -41,33 +70,82 @@ export function createEnd(app, { run, newly = [] }) {
       motes.update(dt);
       fx.update(dt);
       menu.update(dt, app.input.mouse);
-      if (won && Math.random() < dt / 120) fx.px({ x: 60 + Math.random() * 264, y: 216, vx: 0, vy: -25 - Math.random() * 20, life: 4000, color: C.EMBER });
+      if (!chimed && time > 1700) {
+        chimed = true;
+        if (rank > 0) {
+          app.audio.sfx('highScore');
+          for (let i = 0; i < 24; i++) fx.px({ x: 192 + (Math.random() - 0.5) * 60, y: 118, vx: (Math.random() - 0.5) * 60, vy: -20 - Math.random() * 40, ay: 40, life: 1200, color: Math.random() < 0.5 ? C.GOLD : C.EMBER });
+        }
+      }
     },
     draw(ctx) {
       drawBackground(ctx, motes);
       fx.draw(ctx);
       const title = won ? 'THE REGENT IS NO MORE' : 'THE CROWN FALLS';
-      const fade = Math.min(1, time / 600);
-      ctx.globalAlpha = fade;
-      drawText(ctx, title, 193, 25, C.INK, { align: 'center', scale: 2 });
-      drawText(ctx, title, 192, 24, accent, { align: 'center', scale: 2 });
-      drawText(ctx, won ? 'THE BLACK COURT KNEELS' : 'THE COURT CLOSES OVER YOU', 192, 44, C.FOG, { align: 'center', shadow: true });
-      panel(ctx, 112, 58, 160, 76 + (newly.length ? 0 : 0));
-      rowsData.forEach(([k, v], i) => {
-        drawText(ctx, k, 122, 66 + i * 10, C.FOG);
-        drawText(ctx, v, 262, 66 + i * 10, C.BONE, { align: 'right' });
+      ctx.globalAlpha = Math.min(1, time / 500);
+      drawText(ctx, title, 193, 7, C.INK, { align: 'center', scale: 2 });
+      drawText(ctx, title, 192, 6, accent, { align: 'center', scale: 2 });
+      // score panel
+      panel(ctx, 12, 26, 176, 98);
+      const k = Math.min(1, time / 1500);
+      const shown = Math.round(score * (1 - Math.pow(1 - k, 3)));
+      drawText(ctx, 'SCORE', 20, 32, C.FOG);
+      drawText(ctx, String(shown), 180, 31, C.EMBER, { align: 'right', scale: 2, shadow: true });
+      lines.forEach(([l, v], i) => {
+        const a = Math.max(0, Math.min(1, (time - 300 - i * 180) / 250));
+        ctx.globalAlpha = a;
+        drawText(ctx, l, 22, 52 + i * 9, C.FOG);
+        drawText(ctx, (v > 0 ? '+' : '') + v, 178, 52 + i * 9, v < 0 ? C.BLOOD : C.BONE, { align: 'right' });
       });
-      if (newly.length) {
-        drawText(ctx, 'NEW BOONS UNLOCKED', 192, 142, C.EMBER, { align: 'center', shadow: true });
-        newly.forEach((id, i) => {
-          const b = R.BOONS[id];
-          drawText(ctx, b ? b.name : id, 192, 152 + i * 9, C.BONE, { align: 'center', shadow: true });
-        });
-      } else {
-        drawText(ctx, won ? 'ASCEND FOR A HARDER COURT' : 'EVERY FALL TEACHES THE NEXT CLIMB', 192, 146, C.ASH, { align: 'center' });
+      ctx.globalAlpha = Math.min(1, time / 500);
+      if (breakdown && breakdown.multiplier && breakdown.multiplier !== 1) drawText(ctx, `ASCENSION X${Number(breakdown.multiplier).toFixed(2)}`, 22, 52 + lines.length * 9 + 2, C.EMBER_DARK);
+      if (practice) drawText(ctx, 'PRACTICE - NOT RECORDED', 100, 114, C.EMBER_DARK, { align: 'center' });
+      else if (rank > 0 && score > 0 && time > 1500) {
+        const blink = Math.floor(time / 350) % 2 === 0;
+        drawText(ctx, `NEW HIGH SCORE #${rank}`, 100, 114, blink ? C.GOLD : C.WHITE, { align: 'center', shadow: true });
       }
+      // summary panel
+      panel(ctx, 196, 26, 176, 98);
+      const rows = [
+        ['FLOORS COMPLETED', `${st.floorsCleared || 0}/13`],
+        ['ENEMIES SLAIN', String(st.kills || 0)],
+        ['TOTAL TURNS', String(st.turns || 0)],
+        ['DAMAGE TAKEN', String(st.damageTaken || 0)],
+        ['ASCENSION', String(run.ascension || 0)],
+      ];
+      rows.forEach(([l, v], i) => {
+        drawText(ctx, l, 204, 32 + i * 9, C.FOG);
+        drawText(ctx, v, 364, 32 + i * 9, C.BONE, { align: 'right' });
+      });
+      drawText(ctx, 'SLAIN BY KIND', 204, 80, C.EMBER_DARK);
+      if (kb) {
+        let x = 204;
+        for (const t of TYPES) {
+          const n = kb[t] || 0;
+          if (!n) continue;
+          const sz = drawMini(ctx, t, x, t === 'regent' ? 90 : 92, t === 'regent' ? {} : { tint: C.FOG });
+          drawText(ctx, `X${n}`, x + sz.w + 2, 98, C.BONE);
+          x += sz.w + 4 + String(n).length * 6 + 8;
+        }
+        if (x === 204) drawText(ctx, 'NONE', 204, 94, C.ASH);
+      } else drawText(ctx, 'KILLS ' + (st.kills || 0), 204, 94, C.BONE);
+      // upgrades
+      panel(ctx, 12, 130, 360, 58, { shadow: false });
+      drawText(ctx, `UPGRADES COLLECTED (${(run.boons || []).length})`, 20, 135, C.EMBER_DARK);
+      const counts = new Map();
+      for (const id of run.boons || []) counts.set(id, (counts.get(id) || 0) + 1);
+      let i = 0;
+      for (const [id, n] of counts) {
+        const x = 20 + (i % 24) * 14;
+        const y = 147 + Math.floor(i / 24) * 14;
+        drawBoonIcon(ctx, id, x, y);
+        if (n > 1) drawText(ctx, String(n), x + 12, y + 6, C.WHITE, { align: 'right', shadow: true });
+        i++;
+      }
+      if (!counts.size) drawText(ctx, 'NONE', 20, 148, C.ASH);
+      if (newly.length) drawText(ctx, 'UNLOCKED: ' + newly.map((id) => (R.BOONS[id] ? R.BOONS[id].name : id)).join(', '), 192, 178, C.EMBER, { align: 'center' });
       ctx.globalAlpha = 1;
-      menu.draw(ctx);
+      if (time > 400) menu.draw(ctx);
       drawVignette(ctx);
     },
     key(e) {

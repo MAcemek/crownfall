@@ -1,5 +1,6 @@
-// Deterministic enemy movement (SPEC section 9).
-import { inBounds, key, cheb, occupancy, KNIGHT_OFFSETS } from './board.js';
+// @ts-check
+// Deterministic enemy movement (SPEC sections 9 and 17). Ties always break by (y, then x).
+import { inBounds, key, cheb, occupancy, KNIGHT_OFFSETS, KING_OFFSETS } from './board.js';
 import { attackTiles, moveTiles } from './pieces.js';
 
 function knightDistMap(pieces, mover, player) {
@@ -33,50 +34,13 @@ function knightDistMap(pieces, mover, player) {
   return dist;
 }
 
-export function chooseMove(board, piece, player, burdens = []) {
-  const pieces = board.pieces;
-  const cands = moveTiles(pieces, piece, player).sort((a, b) => a.y - b.y || a.x - b.x);
-  if (!cands.length) return null;
+/** @typedef {import('../types.js').AiContext} AiContext */
 
-  let scoreOf;
-  switch (piece.type) {
-    case 'king': {
-      const sc = (t) => {
-        const d = cheb(t, player);
-        return -d + (d <= 1 ? 100 : 0);
-      };
-      const cur = sc(piece);
-      let best = null;
-      let bestS = Infinity;
-      for (const c of cands) {
-        const s = sc(c);
-        if (s < bestS) { bestS = s; best = c; }
-      }
-      return best && bestS < cur ? best : null;
-    }
-    case 'pawn':
-      return cands[0];
-    case 'knight': {
-      const dist = knightDistMap(pieces, piece, player);
-      scoreOf = (t) => (dist.has(key(t.x, t.y)) ? dist.get(key(t.x, t.y)) : 99);
-      break;
-    }
-    case 'bishop':
-    case 'rook':
-    case 'queen':
-    case 'regent': {
-      const ranged = piece.type === 'bishop' || piece.type === 'rook';
-      scoreOf = (t) => {
-        const moved = { ...piece, x: t.x, y: t.y };
-        const atk = attackTiles(pieces, moved).some((a) => a.x === player.x && a.y === player.y);
-        const d = cheb(t, player);
-        return atk ? 0 - (ranged && d >= 2 ? 0.5 : 0) : 10 + d;
-      };
-      break;
-    }
-    default:
-      return null;
-  }
+const sortYX = (a, b) => a.y - b.y || a.x - b.x;
+const atPlayer = (tiles, player) => tiles.some((a) => a.x === player.x && a.y === player.y);
+
+// Lowest score wins; candidates arrive sorted by (y, x) so the first of equal scores wins.
+function pickLowest(cands, scoreOf) {
   let best = null;
   let bestS = Infinity;
   for (const c of cands) {
@@ -84,4 +48,87 @@ export function chooseMove(board, piece, player, burdens = []) {
     if (s < bestS) { bestS = s; best = c; }
   }
   return best;
+}
+
+function candidates(ctx) {
+  return moveTiles(ctx.board.pieces, ctx.piece, ctx.player).sort(sortYX);
+}
+
+// Allies (other than the mover) that currently have a line to the player's tile.
+function alliesOnPlayer(ctx) {
+  const { board, piece, player } = ctx;
+  return board.pieces.filter((a) => a.id !== piece.id && atPlayer(attackTiles(board.pieces, a), player));
+}
+
+function pawnChoose(ctx) {
+  return candidates(ctx)[0] || null;
+}
+
+function knightChoose(ctx) {
+  const { board, piece, player, occupancy: occ } = ctx;
+  const cands = candidates(ctx);
+  if (!cands.length) return null;
+  const dist = knightDistMap(board.pieces, piece, player);
+  // Empty tiles around the player; knights prefer to threaten more of them (tie-break only).
+  const around = new Set();
+  for (const [dx, dy] of KING_OFFSETS) {
+    const x = player.x + dx;
+    const y = player.y + dy;
+    if (inBounds(x, y) && !occ.has(key(x, y))) around.add(key(x, y));
+  }
+  const reach = (t) => {
+    let n = 0;
+    for (const [dx, dy] of KNIGHT_OFFSETS) if (around.has(key(t.x + dx, t.y + dy))) n++;
+    return n;
+  };
+  return pickLowest(cands, (t) => (dist.has(key(t.x, t.y)) ? dist.get(key(t.x, t.y)) : 99) - 0.01 * reach(t));
+}
+
+function sliderChoose(ctx, ranged) {
+  const { board, piece, player } = ctx;
+  const cands = candidates(ctx);
+  if (!cands.length) return null;
+  const lines = alliesOnPlayer(ctx);
+  const others = board.pieces.filter((p) => p.id !== piece.id);
+  return pickLowest(cands, (t) => {
+    const moved = { ...piece, x: t.x, y: t.y };
+    const after = [...others, moved];
+    const atk = atPlayer(attackTiles(after, moved), player);
+    const d = cheb(t, player);
+    let s = atk ? 0 - (ranged && d >= 2 ? 0.5 : 0) : 10 + d;
+    // do not stand in an ally's existing line to the player
+    for (const a of lines) if (!atPlayer(attackTiles(after, a), player)) s += 4;
+    return s;
+  });
+}
+
+function kingChoose(ctx) {
+  const { board, piece, player } = ctx;
+  const cands = candidates(ctx);
+  if (!cands.length) return null;
+  const allyNear = (t) => board.pieces.some((o) => o.id !== piece.id && cheb(o, t) === 1);
+  const sc = (t) => {
+    const d = cheb(t, player);
+    return -d + (d <= 1 ? 100 : 0) - (allyNear(t) ? 0.5 : 0);
+  };
+  const cur = sc(piece);
+  const best = pickLowest(cands, sc);
+  return best && sc(best) < cur ? best : null;
+}
+
+/** Per-piece behaviours (SPEC 17). Each takes ctx = { board, piece, player, burdens, occupancy }. */
+export const BEHAVIOURS = {
+  pawn: { chooseMove: pawnChoose },
+  knight: { chooseMove: knightChoose },
+  bishop: { chooseMove: (ctx) => sliderChoose(ctx, true) },
+  rook: { chooseMove: (ctx) => sliderChoose(ctx, true) },
+  queen: { chooseMove: (ctx) => sliderChoose(ctx, false) },
+  king: { chooseMove: kingChoose },
+  regent: { chooseMove: (ctx) => sliderChoose(ctx, false) },
+};
+
+export function chooseMove(board, piece, player, burdens = []) {
+  const behaviour = BEHAVIOURS[piece.type];
+  if (!behaviour) return null;
+  return behaviour.chooseMove({ board, piece, player, burdens, occupancy: occupancy(board.pieces, piece.id) });
 }

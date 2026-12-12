@@ -1,5 +1,6 @@
 // localStorage persistence. Every read is guarded; corrupt data falls back to defaults.
-import { newMeta, serializeRun, deserializeRun } from '../rules/index.js';
+import { newMeta, normalizeMeta, serializeRun, deserializeRun } from '../rules/index.js';
+import { mergeKeys } from './keys.js';
 
 const KEY_SETTINGS = 'crownfall.settings';
 const KEY_META = 'crownfall.meta';
@@ -10,7 +11,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   music: 6,
   sfx: 8,
   shake: true,
-  fastEnemy: false,
+  animSpeed: 'NORMAL', // NORMAL | FAST | INSTANT (replaces the old fastEnemy toggle)
+  reducedEffects: false,
   alwaysThreats: false,
 });
 
@@ -42,7 +44,7 @@ function remove(key) {
 const clampVol = (v, d) => (Number.isFinite(v) ? Math.max(0, Math.min(10, Math.round(v))) : d);
 
 export function loadSettings() {
-  const s = { ...DEFAULT_SETTINGS };
+  const s = { ...DEFAULT_SETTINGS, keys: mergeKeys(null) };
   try {
     const o = JSON.parse(read(KEY_SETTINGS));
     if (o && typeof o === 'object') {
@@ -50,7 +52,10 @@ export function loadSettings() {
       s.music = clampVol(o.music, s.music);
       s.sfx = clampVol(o.sfx, s.sfx);
       if (typeof o.shake === 'boolean') s.shake = o.shake;
-      if (typeof o.fastEnemy === 'boolean') s.fastEnemy = o.fastEnemy;
+      if (o.animSpeed === 'NORMAL' || o.animSpeed === 'FAST' || o.animSpeed === 'INSTANT') s.animSpeed = o.animSpeed;
+      else if (o.fastEnemy === true) s.animSpeed = 'FAST'; // migrate the v1 setting
+      if (typeof o.reducedEffects === 'boolean') s.reducedEffects = o.reducedEffects;
+      s.keys = mergeKeys(o.keys);
       if (typeof o.alwaysThreats === 'boolean') s.alwaysThreats = o.alwaysThreats;
     }
   } catch (e) {
@@ -64,16 +69,17 @@ export function saveSettings(s) {
 }
 
 export function loadMeta() {
-  const base = newMeta();
   try {
     const o = JSON.parse(read(KEY_META));
-    if (o && typeof o === 'object' && o.version === base.version) {
-      return { ...base, ...o, unlocked: Array.isArray(o.unlocked) ? o.unlocked : [], bestByAscension: o.bestByAscension && typeof o.bestByAscension === 'object' ? o.bestByAscension : {} };
+    if (o && typeof o === 'object') {
+      const m = normalizeMeta(o);
+      m.highScores = m.highScores.filter((h) => h && Number.isFinite(h.score)).slice(0, 10);
+      return m;
     }
   } catch (e) {
     /* defaults */
   }
-  return base;
+  return normalizeMeta(null);
 }
 
 export function saveMeta(m) {

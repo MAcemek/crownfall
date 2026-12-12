@@ -47,7 +47,7 @@ export class Particles {
 
   /** Turn a sprite into falling pixel debris. (cx, by) = bottom-centre anchor. */
   crumble(type, cx, by, o = {}) {
-    const pix = spritePixels(type);
+    const pix = spritePixels(type, o.frame || 0);
     let maxX = 0, maxY = 0;
     for (const p of pix) { if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y; }
     const x0 = Math.round(cx - (maxX + 1) / 2);

@@ -55,7 +55,7 @@ test('run state is plain JSON', () => {
 
 test('meta: unlocks, ascension and bests', () => {
   let meta = newMeta();
-  assert.deepEqual(Object.keys(meta).sort(), ['bestByAscension', 'bestFloor', 'maxAscension', 'runs', 'totalKills', 'unlocked', 'version', 'wins']);
+  assert.deepEqual(Object.keys(meta).sort(), ['bestByAscension', 'bestFloor', 'highScores', 'maxAscension', 'runs', 'totalKills', 'unlocked', 'version', 'wins']);
   const run = newRun({ seed: 1 });
   run.floor = 5; run.phase = 'dead'; run.stats.kills = 7;
   let res = applyRunResult(meta, run);

@@ -37,6 +37,13 @@ export function boardLayer() {
   boardCv = makeCanvas(W, H);
   const g = ctx2d(boardCv);
   const rnd = mulberry32(0xc0ffee);
+  // soft drop shadow under the board
+  g.fillStyle = C.INK;
+  for (const [o, a] of [[5, 0.18], [4, 0.22], [3, 0.3]]) {
+    g.globalAlpha = a;
+    g.fillRect(BX - 2 + o, BY - 2 + o, BOARD + 4, BOARD + 4);
+  }
+  g.globalAlpha = 1;
   for (let ty = 0; ty < 8; ty++) {
     for (let tx = 0; tx < 8; tx++) {
       const x0 = BX + tx * TS;
@@ -107,11 +114,7 @@ export function boardLayer() {
   g.fillStyle = C.FOG; // corner studs
   for (const [cx, cy] of [[fx, fy], [fx + fs - 1, fy], [fx, fy + fs - 1], [fx + fs - 1, fy + fs - 1]]) g.fillRect(cx, cy, 1, 1);
   // labels
-  const files = 'ABCDEFGH';
-  for (let i = 0; i < 8; i++) {
-    drawText(g, String(8 - i), BX - 8, BY + i * TS + 7, C.ASH, { align: 'center' });
-    drawText(g, files[i], BX + i * TS + 10, BY + BOARD + 5, C.ASH, { align: 'center' });
-  }
+  for (let i = 0; i < 8; i++) drawText(g, String(8 - i), BX - 8, BY + i * TS + 7, C.ASH, { align: 'center' });
   return boardCv;
 }
 
@@ -451,4 +454,39 @@ export class Menu {
       }
     }
   }
+}
+
+// ---------------------------------------------------------------- lighting
+const lightCache = new Map();
+/** Dithered radial EMBER light, radius r px, centred in a (2r+1) square. Drawn with low alpha. */
+export function lightDisc(r, color = C.EMBER) {
+  const key = r + color;
+  let cv = lightCache.get(key);
+  if (cv) return cv;
+  cv = makeCanvas(r * 2 + 1, r * 2 + 1);
+  const g = ctx2d(cv);
+  g.fillStyle = color;
+  for (let y = 0; y <= r * 2; y++) {
+    for (let x = 0; x <= r * 2; x++) {
+      const d = Math.hypot(x - r, (y - r) * 1.15) / r;
+      if (d >= 1) continue;
+      const v = (1 - d) * (1 - d);
+      if (v * 16 > BAYER[(y & 3) * 4 + (x & 3)] + 0.5) g.fillRect(x, y, 1, 1);
+    }
+  }
+  lightCache.set(key, cv);
+  return cv;
+}
+
+/** Red X across a tile (invalid move feedback). k = 0..1 progress. */
+export function drawTileX(ctx, tx, ty, k, color = C.BLOOD) {
+  const x0 = BX + tx * TS + 4;
+  const y0 = BY + ty * TS + 4;
+  ctx.globalAlpha = Math.max(0, 1 - k * k);
+  ctx.fillStyle = color;
+  for (let i = 0; i < TS - 8; i++) {
+    ctx.fillRect(x0 + i, y0 + i, 2, 1);
+    ctx.fillRect(x0 + (TS - 9) - i, y0 + i, 2, 1);
+  }
+  ctx.globalAlpha = 1;
 }

@@ -7,7 +7,7 @@ export const FLOOR_CAP = 300;
 export function checkInvariants(run, tag) {
   const st = deriveStats(run);
   assert.ok(run.player.hp <= st.maxHp, `${tag} hp ${run.player.hp} > ${st.maxHp}`);
-  assert.ok(run.player.embers >= 0 && run.player.embers <= st.maxEmbers, `${tag} embers ${run.player.embers}`);
+  assert.ok(run.player.embers >= 0 && run.player.embers <= st.maxEmbers + st.brazier, `${tag} embers ${run.player.embers}`);
   assert.ok(run.player.x >= 0 && run.player.x < 8 && run.player.y >= 0 && run.player.y < 8, `${tag} player off board`);
   const seen = new Set([`${run.player.x},${run.player.y}`]);
   for (const p of run.board.pieces) {
@@ -73,7 +73,46 @@ export function greedyBot(run) {
   return best;
 }
 
-export function play(seed, bot, { ascension = 0, tag }) {
+// ---- pact policy ---------------------------------------------------------------------------
+const BOON_VALUE = {
+  wider_flare: 8, deep_coals: 6, long_ember: 5, iron_crown: 9, bellows: 4, piercing: 6, ricochet: 3, searing: 5,
+  ember_harvest: 5, ward_of_ash: 6, heavy_crown: 6, focused_flare: 2, vampiric_crown: 4, first_light: 6,
+  momentum: 4, salvage: 4, knights_gait: 7, volatile_dead: 6, regicide: 6, hourglass: 4, ember_core: 7,
+  ember_spring: 6, brazier: 5, royal_stride: 7, omen: 3, tribute: 3, second_thoughts: 2,
+};
+const BURDEN_COST = {
+  rally: 3, swift_knights: 3, extra_rook: 4, extra_bishop: 3, fortified_king: 2, early_promotion: 2, fog: 0,
+  vengeance: 2, plated: 3, bodyguards: 1, reinforcements: 3, knight_errant: 3, zealous_pawns: 4, heavy_blows: 3,
+  dimmed: 5, no_rest: 4,
+};
+const boonScore = (run, id) => (BOON_VALUE[id] ?? 3) * Math.pow(0.7, run.boons.filter((b) => b === id).length);
+const REROLL_BELOW = 3;
+
+// mode 'random': uniformly random picks (as v1). mode 'smart': value-based picks, rerolls weak offers,
+// heals at sanctuaries when hurt.
+export function pickPactAction(run, rnd, mode = 'smart') {
+  if (run.phase === 'pact') {
+    if (mode === 'random') return { type: 'choosePact', index: rnd.int(run.offer.length) };
+    let best = 0;
+    let bestS = -Infinity;
+    run.offer.forEach((o, i) => {
+      const s = boonScore(run, o.boon) - (BURDEN_COST[o.burden] ?? 3);
+      if (s > bestS) { bestS = s; best = i; }
+    });
+    if (run.rerolls > 0 && bestS < REROLL_BELOW) return { type: 'reroll' };
+    return { type: 'choosePact', index: best };
+  }
+  // sanctuary
+  if (mode === 'random') {
+    return rnd.int(3) === 0 ? { type: 'sanctuary', choice: 'heal' } : { type: 'sanctuary', choice: 'boon', index: rnd.int(2) };
+  }
+  const maxHp = deriveStats(run).maxHp;
+  if (run.player.hp < maxHp) return { type: 'sanctuary', choice: 'heal' };
+  const scores = run.offer.boons.map((id) => boonScore(run, id));
+  return { type: 'sanctuary', choice: 'boon', index: scores[1] > scores[0] ? 1 : 0 };
+}
+
+export function play(seed, bot, { ascension = 0, tag, mode = 'smart' }) {
   const rnd = testRng(seed * 977 + 13);
   let run = newRun({ seed, ascension });
   let floorTurns = 0;
@@ -83,8 +122,7 @@ export function play(seed, bot, { ascension = 0, tag }) {
   while (run.phase !== 'dead' && run.phase !== 'won') {
     assert.ok(++guard < 20000, `${tag} runaway`);
     let action;
-    if (run.phase === 'pact') action = { type: 'choosePact', index: rnd.int(3) };
-    else if (run.phase === 'sanctuary') action = rnd.int(3) === 0 ? { type: 'sanctuary', choice: 'heal' } : { type: 'sanctuary', choice: 'boon', index: rnd.int(2) };
+    if (run.phase === 'pact' || run.phase === 'sanctuary') action = pickPactAction(run, rnd, mode);
     else action = bot(run, rnd);
     const res = step(run, action);
     assert.notEqual(res.run, run, `${tag} bot produced invalid action ${JSON.stringify(action)}`);

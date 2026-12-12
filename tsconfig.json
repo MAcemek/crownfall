@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": [
+      "es2022"
+    ],
+    "skipLibCheck": true,
+    "strictNullChecks": true
+  },
+  "include": [
+    "src/rules/*.js",
+    "src/types.js",
+    "src/rules/globals.d.ts"
+  ]
+}

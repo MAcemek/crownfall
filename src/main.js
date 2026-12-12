@@ -12,6 +12,9 @@ import { createPause } from './scenes/pause.js';
 import { createSettings } from './scenes/settings.js';
 import { createCodex } from './scenes/codex.js';
 import { createEnd } from './scenes/end.js';
+import { createHowTo } from './scenes/howto.js';
+import { createKeybinds } from './scenes/keybinds.js';
+import { createQuit } from './scenes/quit.js';
 
 const canvas = document.getElementById('screen');
 const ctx = canvas.getContext('2d');
@@ -40,6 +43,9 @@ const app = {
     settings: createSettings,
     codex: createCodex,
     end: createEnd,
+    howto: createHowTo,
+    keybinds: createKeybinds,
+    quit: createQuit,
   },
   push(scene) {
     stack.push(scene);
@@ -87,10 +93,14 @@ shake.enabled = !!app.settings.shake;
 
 // ---------------------------------------------------------------- sizing
 function resize() {
-  const s = Math.max(1, Math.floor(Math.min(window.innerWidth / W, window.innerHeight / H)));
-  canvas.style.width = W * s + 'px';
-  canvas.style.height = H * s + 'px';
-  app.scale = s;
+  // integer scale in DEVICE pixels, so high-DPI phones get crisp, larger pixels
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const raw = Math.min((window.innerWidth * dpr) / W, (window.innerHeight * dpr) / H);
+  // integer steps from 2x up; below that (short landscape phones at 1x DPR) fill the window instead
+  const s = raw >= 2 ? Math.floor(raw) : Math.max(1, Math.floor(raw * 8) / 8);
+  canvas.style.width = (W * s) / dpr + 'px';
+  canvas.style.height = (H * s) / dpr + 'px';
+  app.scale = s / dpr;
 }
 window.addEventListener('resize', resize);
 document.addEventListener('fullscreenchange', resize);
@@ -103,9 +113,17 @@ input.handlers.key = (e) => {
   const t = top();
   if (t && t.key) t.key(e);
 };
-input.handlers.pointer = (x, y, b) => {
+input.handlers.pointer = (x, y, b, info) => {
   const t = top();
-  if (t && t.pointer) t.pointer(x, y, b);
+  if (t && t.pointer) t.pointer(x, y, b, info);
+};
+input.handlers.pointermove = (x, y, info) => {
+  const t = top();
+  if (t && t.pointermove) t.pointermove(x, y, info);
+};
+input.handlers.pointerup = (x, y, b, info) => {
+  const t = top();
+  if (t && t.pointerup) t.pointerup(x, y, b, info);
 };
 input.handlers.wheel = (dy) => {
   const t = top();

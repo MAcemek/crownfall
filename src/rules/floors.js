@@ -1,27 +1,33 @@
+// @ts-check
 // Floor generation (SPEC section 7) and boss floor (section 8).
 import { key } from './board.js';
 import { PIECES, attackTiles, cdMaxFor, maxHpFor } from './pieces.js';
 import { rngInt, rngShuffle } from './rng.js';
+import { CONFIG } from './config.js';
+import { BURDENS } from './pacts.js';
 
-const FILL_KNIGHT_FROM = 2;
-export const REGENT_HP = 40;
 // Reinforcements (SPEC 4g): interval shrinks slowly with depth, type escalates with depth.
 export function reinforceInterval(run) {
-  const f = Math.min(12, run.floor);
-  if (run.burdens.includes('reinforcements')) return Math.max(4, 12 - f - 3);
-  return Math.max(6, 12 - f);
+  const R = CONFIG.floors.reinforce;
+  const f = Math.min(CONFIG.floors.bossFloor - 1, run.floor);
+  const v = run.burdens.includes('reinforcements')
+    ? Math.max(R.levyMin, R.base - f - BURDENS.reinforcements.values.turns)
+    : Math.max(R.minInterval, R.base - f);
+  return Math.max(R.absoluteMin, v);
 }
 
 // Consumes one rng draw only on floors 7-9 (bishop or rook).
 export function reinforceType(run) {
   const f = run.floor;
-  if (f <= 3) return 'pawn';
-  if (f <= 6) return 'knight';
-  if (f <= 9) return rngInt(run, 2) === 0 ? 'bishop' : 'rook';
+  const R = CONFIG.floors.reinforce;
+  if (f < R.knightFrom) return 'pawn';
+  if (f < R.mixedFrom) return 'knight';
+  if (f < R.rookFrom) return rngInt(run, 2) === 0 ? 'bishop' : 'rook';
   return 'rook';
 }
 
-export const BUDGETS = [5, 7, 10, 12, 15, 17, 21, 23, 26, 30, 32, 35];
+/** Budget for a floor (1-based), read live from CONFIG. */
+export const budgetFor = (floor) => CONFIG.floors.budgets[Math.min(floor, CONFIG.floors.budgets.length) - 1];
 
 // slot = [x, y, role]; roles: P pawn, N knight, B bishop, R rook, Q queen (downgrade chains below).
 // Slots are consumed in order, so a smaller budget yields a coherent partial formation.
@@ -67,11 +73,11 @@ function orderedSlots(f) {
 
 function tierAllowed(floor) {
   const allowed = new Set(['pawn', 'knight']);
-  if (floor >= 4) { allowed.add('bishop'); allowed.add('rook'); }
-  if (floor >= 7) allowed.add('queen');
+  if (floor >= CONFIG.floors.bishopRookFrom) { allowed.add('bishop'); allowed.add('rook'); }
+  if (floor >= CONFIG.floors.queenFrom) allowed.add('queen');
   return allowed;
 }
-const maxQueens = (floor) => (floor >= 10 ? 2 : floor >= 7 ? 1 : 0);
+const maxQueens = (floor) => (floor >= CONFIG.floors.queenLateFrom ? CONFIG.floors.queenCapLate : floor >= CONFIG.floors.queenFrom ? CONFIG.floors.queenCapMid : 0);
 
 function makePiece(run, type, x, y) {
   const b = run.board;
@@ -79,7 +85,7 @@ function makePiece(run, type, x, y) {
   const maxHp = maxHpFor(type, run.burdens);
   return {
     id: b.nextId++, type, x, y, hp: maxHp, maxHp,
-    cd: 2 + rngInt(run, cdMax), cdMax, armorUsed: false,
+    cd: CONFIG.floors.initialCdBase + rngInt(run, cdMax), cdMax, armorUsed: false,
   };
 }
 
@@ -98,7 +104,7 @@ function freshBoard(run, formation) {
 }
 
 function threatensStart(pieces, strict) {
-  const bad = new Set(['4,7']);
+  const bad = new Set([key(CONFIG.floors.startX, CONFIG.floors.startY)]);
   if (strict) for (const k of ['3,6', '4,6', '5,6', '3,7', '5,7']) bad.add(k);
   for (const p of pieces) {
     for (const t of attackTiles(pieces, p)) if (bad.has(key(t.x, t.y))) return true;
@@ -110,8 +116,8 @@ function attempt(run) {
   const floor = run.floor;
   const allowed = tierAllowed(floor);
   const qCap = maxQueens(floor);
-  let rem = BUDGETS[Math.min(floor, 12) - 1];
-  const kingX = 2 + rngInt(run, 4);
+  let rem = budgetFor(floor);
+  const kingX = CONFIG.floors.kingXMin + rngInt(run, CONFIG.floors.kingXSpan);
   const formation = FORMATIONS[rngInt(run, FORMATIONS.length)];
   const mirror = rngInt(run, 2) === 1;
   run.board = freshBoard(run, formation.name);
@@ -120,7 +126,9 @@ function attempt(run) {
   const place = (type, x, y) => { taken.add(key(x, y)); plan.push([type, x, y]); };
   place('king', kingX, 0);
   let queens = 0;
+  const cap = CONFIG.floors.maxPieces;
   for (const [sx, y, role] of orderedSlots(formation)) {
+    if (plan.length >= cap) break;
     const x = mirror ? 7 - sx : sx;
     if (taken.has(key(x, y))) continue;
     for (const type of CHAINS[role]) {
@@ -141,10 +149,29 @@ function attempt(run) {
     return rngShuffle(run, t);
   };
   for (const [x, y] of [...free([1, 2]), ...free([0])]) {
-    if (rem <= 0) break;
-    if (rem >= 3 && floor >= FILL_KNIGHT_FROM) { place('knight', x, y); rem -= 3; continue; }
+    if (rem <= 0 || plan.length >= cap) break;
+    if (rem >= PIECES.knight.value && floor >= CONFIG.floors.fillKnightFrom) { place('knight', x, y); rem -= PIECES.knight.value; continue; }
     place('pawn', x, y);
-    rem -= 1;
+    rem -= PIECES.pawn.value;
+  }
+  // Budget the piece cap left unspent becomes stronger pieces: promote the weakest first, one step
+  // at a time (pawn -> knight -> rook -> queen, bishop -> rook), never past the tier or queen caps.
+  const UP = { pawn: 'knight', knight: 'rook', bishop: 'rook', rook: 'queen' };
+  while (rem >= 2) {
+    const cands = plan.filter((e) => {
+      const to = UP[e[0]];
+      if (!to || !allowed.has(to)) return false;
+      if (to === 'queen' && queens >= qCap) return false;
+      return PIECES[to].value - PIECES[e[0]].value <= rem;
+    });
+    if (!cands.length) break;
+    const low = Math.min(...cands.map((e) => PIECES[e[0]].value));
+    const pool = cands.filter((e) => PIECES[e[0]].value === low);
+    const e = pool[rngInt(run, pool.length)];
+    const to = UP[e[0]];
+    rem -= PIECES[to].value - PIECES[e[0]].value;
+    if (to === 'queen') queens++;
+    e[0] = to;
   }
   // burden extras (not part of the budget)
   const extra = (type) => {
@@ -169,20 +196,17 @@ function attempt(run) {
 function bossFloor(run) {
   run.board = freshBoard(run, 'THE HOLLOW REGENT');
   const b = run.board;
-  const list = [
-    ['regent', 3, 0], ['pawn', 2, 1], ['pawn', 3, 1], ['pawn', 4, 1], ['pawn', 5, 1],
-    ['knight', 1, 0], ['knight', 5, 0], ['rook', 0, 0], ['rook', 7, 0],
-  ];
+  const list = CONFIG.boss.layout;
   for (const [type, x, y] of list) {
     const p = makePiece(run, type, x, y);
     if (type === 'regent') {
-      p.maxHp = REGENT_HP + (run.burdens.includes('rally') ? 1 : 0);
+      p.maxHp = CONFIG.boss.regentHp + (run.burdens.includes('rally') ? BURDENS.rally.values.hp : 0);
       p.hp = p.maxHp;
     }
     b.pieces.push(p);
   }
   b.bossPhase = 1;
-  b.summonIn = 4;
+  b.summonIn = CONFIG.boss.firstSummonIn;
   b.reinforceIn = reinforceInterval(run);
   const taken = new Set(b.pieces.map((p) => key(p.x, p.y)));
   const free = () => {
@@ -204,16 +228,16 @@ function bossFloor(run) {
 
 // Replaces run.board for run.floor, consuming run.rng. Mutates run.
 export function generateFloor(run) {
-  if (run.floor >= 13) { bossFloor(run); return; }
-  for (let i = 0; i < 100; i++) {
+  if (run.floor >= CONFIG.floors.bossFloor) { bossFloor(run); return; }
+  for (let i = 0; i < CONFIG.floors.maxTries; i++) {
     attempt(run);
-    if (!threatensStart(run.board.pieces, i < 50)) return;
+    if (!threatensStart(run.board.pieces, i < CONFIG.floors.strictTries)) return;
   }
   // last resort: demote any piece that threatens the start tile to a pawn
   const b = run.board;
   for (const p of b.pieces) {
     if (p.type === 'king' || p.type === 'pawn') continue;
-    if (attackTiles(b.pieces, p).some((t) => t.x === 4 && t.y === 7)) {
+    if (attackTiles(b.pieces, p).some((t) => t.x === CONFIG.floors.startX && t.y === CONFIG.floors.startY)) {
       p.type = 'pawn';
       p.maxHp = maxHpFor('pawn', run.burdens);
       p.hp = p.maxHp;

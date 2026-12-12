@@ -3,7 +3,8 @@ import * as R from '../rules/index.js';
 import { C, W } from '../gfx/palette.js';
 import { drawText, wrapText, measure } from '../gfx/font.js';
 import { dim, panel, divider } from '../gfx/draw.js';
-import { drawSprite, spriteSize } from '../gfx/sprites.js';
+import { drawSprite, spriteSize, drawBoonIcon } from '../gfx/sprites.js';
+import { rarityOf, RARITY } from '../core/compat.js';
 
 const HINTS = {
   floor5: 'REACH FLOOR 5',
@@ -12,11 +13,12 @@ const HINTS = {
   asc1: 'WIN ON ASCENSION 1+',
 };
 
-const AREA = { x: 20, y: 30, w: 344, h: 158 };
+const AREA = { x: 20, y: 32, w: 344, h: 156 };
 
 export function createCodex(app) {
   const meta = app.meta;
-  const rows = []; // {h, draw(ctx, y)}
+  let rows = []; // {h, draw(ctx, y)}
+  const codexRows = rows;
   const head = (text, color = C.EMBER) =>
     rows.push({
       h: 16,
@@ -51,11 +53,14 @@ export function createCodex(app) {
       h: 20,
       draw(ctx, y) {
         if (locked) {
-          drawText(ctx, '???', AREA.x + 4, y, C.ASH);
-          drawText(ctx, HINTS[b.unlock] || 'LOCKED', AREA.x + 12, y + 9, C.ASH);
+          drawBoonIcon(ctx, 'unknown', AREA.x + 2, y, 0.5);
+          drawText(ctx, '???', AREA.x + 18, y, C.ASH);
+          drawText(ctx, HINTS[b.unlock] || 'LOCKED', AREA.x + 18, y + 9, C.ASH);
         } else {
-          drawText(ctx, b.name + (b.stack > 1 ? `  X${b.stack}` : ''), AREA.x + 4, y, C.EMBER);
-          drawText(ctx, b.desc, AREA.x + 12, y + 9, C.FOG);
+          drawBoonIcon(ctx, b.id, AREA.x + 2, y);
+          drawText(ctx, b.name + (b.stack > 1 ? `  X${b.stack}` : ''), AREA.x + 18, y, C.EMBER);
+          drawText(ctx, (RARITY[rarityOf(b)] || {}).label || '', AREA.x + AREA.w - 12, y, rarityOf(b) === 'legendary' ? C.GOLD : rarityOf(b) === 'rare' ? C.BONE : C.ASH, { align: 'right' });
+          drawText(ctx, b.desc, AREA.x + 18, y + 9, C.FOG);
         }
       },
     });
@@ -67,8 +72,9 @@ export function createCodex(app) {
     rows.push({
       h: 20,
       draw(ctx, y) {
-        drawText(ctx, b.name, AREA.x + 4, y, C.BLOOD);
-        drawText(ctx, b.desc, AREA.x + 12, y + 9, C.FOG);
+        drawBoonIcon(ctx, b.id, AREA.x + 2, y);
+        drawText(ctx, b.name, AREA.x + 18, y, C.BLOOD);
+        drawText(ctx, b.desc, AREA.x + 18, y + 9, C.FOG);
       },
     });
   }
@@ -106,10 +112,42 @@ export function createCodex(app) {
   }
   gap(10);
 
-  const total = rows.reduce((s, r) => s + r.h, 0);
+  // ---- RECORDS tab: meta.highScores
+  rows = [];
+  head('HIGH SCORES');
+  const hs = Array.isArray(meta.highScores) ? meta.highScores : [];
+  if (!hs.length) line('NO RUNS RECORDED YET');
+  hs.forEach((h, i) => {
+    rows.push({
+      h: 20,
+      draw(ctx, y) {
+        drawText(ctx, `#${i + 1}`, AREA.x + 4, y, i === 0 ? C.GOLD : C.FOG);
+        drawText(ctx, String(h.score), AREA.x + 28, y, C.BONE);
+        drawText(ctx, h.won ? 'VICTORY' : `FLOOR ${h.floor}`, AREA.x + 90, y, h.won ? C.EMBER : C.FOG);
+        drawText(ctx, `ASC ${h.ascension || 0}`, AREA.x + 160, y, C.ASH);
+        drawText(ctx, h.date || '', AREA.x + AREA.w - 12, y, C.ASH, { align: 'right' });
+        drawText(ctx, `KILLS ${h.kills || 0}   TURNS ${h.turns || 0}   SEED ${h.seed}`, AREA.x + 28, y + 9, C.ASH);
+      },
+    });
+  });
+  gap(10);
+  const recordRows = rows;
+  rows = codexRows;
+  let tab = 'codex';
+  const totalOf = (r) => r.reduce((s, x) => s + x.h, 0);
+  let total = totalOf(rows);
   let scroll = 0;
   let target = 0;
-  const maxScroll = Math.max(0, total - AREA.h);
+  let maxScroll = Math.max(0, total - AREA.h);
+  const setTab = (t) => {
+    tab = t;
+    rows = t === 'codex' ? codexRows : recordRows;
+    total = totalOf(rows);
+    maxScroll = Math.max(0, total - AREA.h);
+    scroll = target = 0;
+    app.audio.sfx('uiMove');
+  };
+  const tabRect = (i) => ({ x: 20 + i * 70, y: 17, w: 66, h: 11 });
   const clampT = () => {
     target = Math.max(0, Math.min(maxScroll, target));
   };
@@ -124,7 +162,13 @@ export function createCodex(app) {
     draw(ctx) {
       dim(ctx, 0.88);
       panel(ctx, 12, 8, W - 24, 192);
-      drawText(ctx, 'CODEX', 192, 14, C.BONE, { align: 'center', scale: 2, shadow: true });
+      ['CODEX', 'RECORDS'].forEach((l, i) => {
+        const r = tabRect(i);
+        const on = (i === 0) === (tab === 'codex');
+        ctx.fillStyle = on ? C.DEEP : C.SHADOW;
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        drawText(ctx, l, r.x + r.w / 2, r.y + 2, on ? C.EMBER : C.ASH, { align: 'center' });
+      });
       ctx.save();
       ctx.beginPath();
       ctx.rect(AREA.x - 4, AREA.y, AREA.w + 8, AREA.h);
@@ -144,13 +188,14 @@ export function createCodex(app) {
         ctx.fillStyle = C.ASH;
         ctx.fillRect(W - 20, ty, 3, th);
       }
-      const hint = 'WHEEL / ARROWS: SCROLL   ESC: BACK';
+      const hint = 'TAB / CLICK: SWITCH TAB   WHEEL / ARROWS: SCROLL   ESC: BACK';
       drawText(ctx, hint, 192, 190, C.ASH, { align: 'center' });
       void measure;
     },
     key(e) {
       const c = e.code;
       if (c === 'Escape' || c === 'Backspace') back();
+      else if (c === 'Tab' || c === 'ArrowRight' || c === 'ArrowLeft') setTab(tab === 'codex' ? 'records' : 'codex');
       else if (c === 'ArrowDown' || c === 'KeyS') target += 18;
       else if (c === 'ArrowUp' || c === 'KeyW') target -= 18;
       else if (c === 'PageDown' || c === 'Space') target += AREA.h - 20;
@@ -165,6 +210,7 @@ export function createCodex(app) {
     },
     pointer(x, y, b) {
       if (b === 2) back();
+      else if (b === 0 && [0, 1].some((i) => { const r = tabRect(i); if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) { setTab(i === 0 ? 'codex' : 'records'); return true; } return false; })) return;
       else if (b === 0 && (x < 12 || x > W - 12 || y < 8 || y > 200)) back();
     },
   };

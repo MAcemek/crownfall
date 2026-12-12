@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newRun, newRunAtFloor, debugKillKing, step } from '../src/rules/index.js';
-import { generateFloor, BUDGETS, FORMATION_NAMES, reinforceInterval } from '../src/rules/floors.js';
+import { generateFloor, budgetFor, FORMATION_NAMES, reinforceInterval } from '../src/rules/floors.js';
 import { attackTiles, PIECES } from '../src/rules/pieces.js';
 
 const allowedFor = (f) => (f <= 3 ? ['pawn', 'knight'] : f <= 6 ? ['pawn', 'knight', 'bishop', 'rook'] : ['pawn', 'knight', 'bishop', 'rook', 'queen']);
@@ -17,7 +17,8 @@ test('floors 1..12 x 500 seeds respect budget, tiers and fairness', () => {
       const tag = `floor ${floor} seed ${seed}`;
       seenNames.add(run.board.formation);
       const budget = ps.filter((p) => p.type !== 'king').reduce((s, p) => s + PIECES[p.type].value, 0);
-      assert.ok(Math.abs(budget - BUDGETS[floor - 1]) <= 1, `${tag} budget ${budget}`);
+      assert.ok(Math.abs(budget - budgetFor(floor)) <= 1, `${tag} budget ${budget}`);
+      assert.ok(ps.length <= 16, `${tag} piece cap ${ps.length}`);
       const kings = ps.filter((p) => p.type === 'king');
       assert.equal(kings.length, 1, tag);
       assert.equal(kings[0].y, 0, tag);
@@ -54,7 +55,7 @@ test('burdens add pieces and stats', () => {
   const king = ps.find((p) => p.type === 'king');
   assert.equal(king.maxHp, 6 + 1 + 3);
   assert.equal(run.board.reinforceIn, reinforceInterval(run));
-  assert.equal(run.board.reinforceIn, 4);
+  assert.equal(run.board.reinforceIn, 5); // WAR LEVY is floored at every 5 turns
   assert.equal(run.board.incoming, null);
   for (const p of ps.filter((q) => q.type === 'knight')) assert.equal(p.cdMax, 1);
   assert.ok(ps.every((p) => p.maxHp === PIECES[p.type].hp + 1 + (p.type === 'king' ? 3 : 0)));

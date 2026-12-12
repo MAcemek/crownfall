@@ -5,7 +5,8 @@ export const input = {
   mouse: { x: -100, y: -100, inside: false, moved: false },
   keys: new Set(),
   shift: false,
-  handlers: { key: null, keyup: null, pointer: null, wheel: null },
+  handlers: { key: null, keyup: null, pointer: null, pointerup: null, pointermove: null, wheel: null },
+  lastType: 'mouse',
 
   init(canvas) {
     const map = (e) => {
@@ -20,17 +21,37 @@ export const input = {
       m.y = p.y;
       m.inside = p.x >= 0 && p.y >= 0 && p.x < W && p.y < H;
     };
-    canvas.addEventListener('pointermove', setMouse);
+    const info = (e) => ({ type: e.pointerType || 'mouse', id: e.pointerId });
+    canvas.addEventListener('pointermove', (e) => {
+      setMouse(e);
+      if (this.handlers.pointermove) this.handlers.pointermove(this.mouse.x, this.mouse.y, info(e));
+    });
     canvas.addEventListener('pointerenter', setMouse);
-    canvas.addEventListener('pointerleave', () => {
-      this.mouse.inside = false;
+    canvas.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse' || !e.pointerType) this.mouse.inside = false;
     });
     canvas.addEventListener('pointerdown', (e) => {
       setMouse(e);
+      this.lastType = e.pointerType || 'mouse';
       canvas.focus();
-      if (this.handlers.pointer) this.handlers.pointer(this.mouse.x, this.mouse.y, e.button);
+      if (e.pointerType && e.pointerType !== 'mouse') {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (err) {
+          /* ignore */
+        }
+      }
+      if (this.handlers.pointer) this.handlers.pointer(this.mouse.x, this.mouse.y, e.button, info(e));
       e.preventDefault();
     });
+    const up = (e) => {
+      setMouse(e);
+      if (this.handlers.pointerup) this.handlers.pointerup(this.mouse.x, this.mouse.y, e.button, { ...info(e), cancel: e.type === 'pointercancel' });
+      // a finger leaves no hover behind
+      if (e.pointerType && e.pointerType !== 'mouse') this.mouse.inside = false;
+    };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener(

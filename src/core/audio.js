@@ -177,6 +177,58 @@ const R = {
     noise({ dur: 0.05, v: 0.12, ft: 'bandpass', f: 1200, q: 2 });
   },
   deny() { tone({ type: 'square', f: 140, f2: 100, dur: 0.12, v: 0.09, lp: 700 }); },
+  // v2
+  enemyMove() {
+    // soft stone scrape
+    noise({ dur: 0.13, v: 0.07, ft: 'bandpass', f: 520, f2: 240, q: 1.4, a: 0.02 });
+    tone({ type: 'triangle', f: 95, f2: 62, dur: 0.1, v: 0.06, a: 0.015 });
+  },
+  aimOn() {
+    const t = AC.currentTime;
+    tone({ type: 'sine', f: 520, f2: 760, dur: 0.1, v: 0.07, at: t });
+    tone({ type: 'triangle', f: 1040, dur: 0.12, v: 0.03, a: 0.02, at: t + 0.03 });
+  },
+  aimCancel() {
+    const t = AC.currentTime;
+    tone({ type: 'sine', f: 600, f2: 340, dur: 0.12, v: 0.07, at: t });
+    noise({ dur: 0.05, v: 0.03, ft: 'lowpass', f: 900, at: t });
+  },
+  emptyClick() {
+    const t = AC.currentTime;
+    noise({ dur: 0.02, v: 0.16, ft: 'highpass', f: 3000, at: t });
+    tone({ type: 'square', f: 1900, f2: 1500, dur: 0.03, v: 0.05, lp: 4000, at: t });
+    noise({ dur: 0.025, v: 0.1, ft: 'highpass', f: 2500, at: t + 0.09 });
+  },
+  invalid() {
+    // dull thunk
+    tone({ type: 'sine', f: 110, f2: 62, dur: 0.14, v: 0.22 });
+    noise({ dur: 0.05, v: 0.1, f: 380, f2: 140 });
+  },
+  reroll() {
+    const t = AC.currentTime;
+    for (let i = 0; i < 4; i++) tone({ type: 'square', f: mtof(72 + (i % 2) * 5 + i), dur: 0.05, v: 0.05, lp: 3200, at: t + i * 0.045 });
+    noise({ dur: 0.18, v: 0.05, ft: 'bandpass', f: 2200, f2: 700, q: 1.5 });
+  },
+  highScore() {
+    const t = AC.currentTime;
+    const seq = [[69, 0], [73, 0.1], [76, 0.2], [81, 0.3], [85, 0.46]];
+    for (const [m, d] of seq) {
+      tone({ type: 'square', f: mtof(m), dur: 0.2, v: 0.06, lp: 3400, at: t + d });
+      tone({ type: 'triangle', f: mtof(m - 12), dur: 0.24, v: 0.09, at: t + d });
+    }
+    for (const m of [69, 73, 76, 81]) tone({ type: 'triangle', f: mtof(m), dur: 1.1, v: 0.06, a: 0.03, at: t + 0.62 });
+  },
+  kingDeath() {
+    // crown clatter: bright metallic ticks that bounce and settle
+    const t = AC.currentTime;
+    const hits = [0, 0.11, 0.2, 0.28, 0.35, 0.41, 0.46];
+    hits.forEach((d, i) => {
+      const f = 1800 - i * 130;
+      tone({ type: 'triangle', f, f2: f * 0.8, dur: 0.12, v: 0.09 * (1 - i * 0.1), at: t + d });
+      tone({ type: 'square', f: f * 1.5, dur: 0.05, v: 0.03, lp: 5000, at: t + d });
+      noise({ dur: 0.03, v: 0.06, ft: 'highpass', f: 3500, at: t + d });
+    });
+  },
 };
 
 export const audio = {

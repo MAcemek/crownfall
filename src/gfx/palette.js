@@ -1,4 +1,4 @@
-// The only colours CROWNFALL may use (SPEC section 13). Alpha blends of these are fine.
+// The only colours CROWNFALL may use (SPEC section 13 + v2: GOLD, GOLD_DARK for the crown). Alpha blends of these are fine.
 export const C = Object.freeze({
   INK: '#0b0a0c',
   SHADOW: '#16141a',
@@ -12,6 +12,8 @@ export const C = Object.freeze({
   BLOOD_DARK: '#5e1419',
   EMBER: '#e0a040',
   EMBER_DARK: '#8a4f1c',
+  GOLD: '#b08d3c',
+  GOLD_DARK: '#6e5424',
 });
 
 export const W = 384;

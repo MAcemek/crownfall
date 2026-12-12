@@ -1,12 +1,14 @@
+// @ts-check
 // Burst ray marching (SPEC section 5). One function used by previewBurst and step.
 import { key, occupancy } from './board.js';
-import { deriveStats } from './pacts.js';
+import { deriveStats, BOONS, BURDENS } from './pacts.js';
+import { CONFIG } from './config.js';
 
-const STEP = 0.05;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const clamp = (v) => Math.min(8, Math.max(0, v));
 
-function marchRay(occ, ox, oy, ang, range, piercing, ricochet) {
+function marchRay(occ, ox, oy, ang, range, pierce, bounces) {
+  const STEP = CONFIG.weapon.rayStep;
   let dx = Math.cos(ang);
   let dy = Math.sin(ang);
   let px = ox;
@@ -14,15 +16,15 @@ function marchRay(occ, ox, oy, ang, range, piercing, ricochet) {
   const pts = [[r3(ox), r3(oy)]];
   const hits = [];
   const seen = new Set();
-  let bounced = false;
+  let bounced = 0;
   let ended = false;
   const steps = Math.round(range / STEP);
   for (let s = 0; s < steps; s++) {
     let nx = px + dx * STEP;
     let ny = py + dy * STEP;
     if (nx < 0 || nx >= 8 || ny < 0 || ny >= 8) {
-      if (ricochet && !bounced) {
-        bounced = true;
+      if (bounced < bounces) {
+        bounced++;
         pts.push([r3(clamp(nx)), r3(clamp(ny))]);
         if (nx < 0) { nx = -nx; dx = -dx; } else if (nx >= 8) { nx = 16 - nx; dx = -dx; }
         if (ny < 0) { ny = -ny; dy = -dy; } else if (ny >= 8) { ny = 16 - ny; dy = -dy; }
@@ -41,7 +43,7 @@ function marchRay(occ, ox, oy, ang, range, piercing, ricochet) {
     if (piece && !seen.has(piece.id)) {
       seen.add(piece.id);
       hits.push(piece.id);
-      if (!piercing || hits.length >= 2) {
+      if (hits.length >= 1 + pierce) {
         ended = true;
         break;
       }
@@ -65,7 +67,7 @@ export function computeBurst(run, angle) {
   const counts = new Map();
   for (let i = 0; i < n; i++) {
     const off = n === 1 ? 0 : (i / (n - 1) - 0.5) * spread;
-    const ray = marchRay(occ, ox, oy, angle + off, st.range, st.piercing, st.ricochet);
+    const ray = marchRay(occ, ox, oy, angle + off, st.range, st.piercing ? BOONS.piercing.values.pierce : 0, st.ricochet ? BOONS.ricochet.values.bounces : 0);
     rays.push(ray);
     for (const id of ray.hits) counts.set(id, (counts.get(id) || 0) + 1);
   }
@@ -76,11 +78,13 @@ export function computeBurst(run, angle) {
   const hitIds = [...counts.keys()].sort((a, b) => a - b);
   for (const id of hitIds) {
     const p = byId.get(id);
-    let dmg = counts.get(id);
+    // plated ignores the first shard(s) before Ember Core's bonus: a lone shard on plating does nothing
+    let dmg = counts.get(id) * st.damagePerShard;
     if (st.plated && (p.type === 'rook' || p.type === 'queen')) {
-      dmg -= 1;
+      dmg -= BURDENS.plated.values.shards * st.damagePerShard;
       armored.push(id);
     }
+    if (dmg > 0) dmg += st.emberCore;
     if (dmg > 0) {
       damage[id] = dmg;
       if (p.hp <= dmg) kills.push(id);

@@ -1,3 +1,4 @@
+// @ts-check
 // Seeded RNG (mulberry32) operating on a uint32 state stored in run.rng.
 export function seedState(seed) {
   let s = (Number(seed) || 0) >>> 0;

@@ -1,3 +1,4 @@
+// @ts-check
 // Board helpers: bounds, occupancy, rays, offsets.
 export const SIZE = 8;
 export const inBounds = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;

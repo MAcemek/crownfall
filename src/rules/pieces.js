@@ -1,30 +1,47 @@
+// @ts-check
 // Piece table, attack and move set generation.
+import { CONFIG } from './config.js';
+import { BURDENS } from './pacts.js';
 import {
   inBounds, key, occupancy, rayTiles,
   KNIGHT_OFFSETS, KING_OFFSETS, DIAGS, ORTHOS,
 } from './board.js';
 
-export const PIECES = {
-  pawn: { name: 'PAWN', hp: 2, cdMax: 2, value: 1, desc: 'MARCHES DOWN, STRIKES DIAGONALLY' },
-  knight: { name: 'KNIGHT', hp: 3, cdMax: 2, value: 3, desc: 'LEAPS IN AN L, IGNORES BLOCKERS' },
-  bishop: { name: 'BISHOP', hp: 3, cdMax: 3, value: 3, desc: 'STRIKES ALONG DIAGONALS' },
-  rook: { name: 'ROOK', hp: 4, cdMax: 3, value: 5, desc: 'STRIKES ALONG ROWS AND FILES' },
-  queen: { name: 'QUEEN', hp: 5, cdMax: 3, value: 9, desc: 'STRIKES IN ALL EIGHT DIRECTIONS' },
-  king: { name: 'KING', hp: 6, cdMax: 4, value: 0, desc: 'FLEES THE CROWN. KILL TO WIN' },
-  regent: { name: 'HOLLOW REGENT', hp: 30, cdMax: 3, value: 0, desc: 'QUEEN REACH 4, SUMMONS, LIGHTNING' },
+const DESCS = {
+  pawn: ['PAWN', 'MARCHES DOWN, STRIKES DIAGONALLY'],
+  knight: ['KNIGHT', 'LEAPS IN AN L, IGNORES BLOCKERS'],
+  bishop: ['BISHOP', 'STRIKES ALONG DIAGONALS'],
+  rook: ['ROOK', 'STRIKES ALONG ROWS AND FILES'],
+  queen: ['QUEEN', 'STRIKES IN ALL EIGHT DIRECTIONS'],
+  king: ['KING', 'FLEES THE CROWN. KILL TO WIN'],
+  regent: ['HOLLOW REGENT', 'QUEEN REACH 4, SUMMONS, LIGHTNING'],
 };
+
+/** Piece table. hp / cdMax / value are live views of CONFIG.pieces. */
+export const PIECES = /** @type {Record<string, import('../types.js').PieceInfo>} */ ({});
+for (const [type, [name, desc]] of Object.entries(DESCS)) {
+  Object.defineProperty(PIECES, type, {
+    enumerable: true,
+    value: {
+      name, desc,
+      get hp() { return CONFIG.pieces[type].hp; },
+      get cdMax() { return CONFIG.pieces[type].cdMax; },
+      get value() { return CONFIG.pieces[type].value; },
+    },
+  });
+}
 
 export function cdMaxFor(type, burdens = []) {
   let c = PIECES[type].cdMax;
-  if (type === 'knight' && burdens.includes('swift_knights')) c = Math.max(1, c - 1);
-  if (type === 'pawn' && burdens.includes('zealous_pawns')) c = 1;
+  if (type === 'knight' && burdens.includes('swift_knights')) c = Math.max(1, c - BURDENS.swift_knights.values.cd);
+  if (type === 'pawn' && burdens.includes('zealous_pawns')) c = BURDENS.zealous_pawns.values.cd;
   return c;
 }
 
 export function maxHpFor(type, burdens = []) {
   let h = PIECES[type].hp;
-  if (burdens.includes('rally')) h += 1;
-  if (type === 'king' && burdens.includes('fortified_king')) h += 3;
+  if (burdens.includes('rally')) h += BURDENS.rally.values.hp;
+  if (type === 'king' && burdens.includes('fortified_king')) h += BURDENS.fortified_king.values.hp;
   return h;
 }
 
@@ -56,7 +73,7 @@ export function attackTiles(pieces, piece) {
     case 'queen':
     case 'regent': {
       const occ = occupancy(pieces, piece.id);
-      const max = piece.type === 'regent' ? 4 : 8;
+      const max = piece.type === 'regent' ? CONFIG.boss.regentReach : 8;
       for (const [dx, dy] of KING_OFFSETS) out.push(...rayTiles(occ, x, y, dx, dy, max));
       break;
     }
