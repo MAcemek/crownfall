@@ -1,0 +1,27 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #0b0a0c;
+  overflow: hidden;
+  color: #8e8693;
+  font-family: monospace;
+}
+body { position: fixed; inset: 0; }
+#screen {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 384px;
+  height: 216px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #0b0a0c;
+  outline: none;
+  cursor: default;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+noscript { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }

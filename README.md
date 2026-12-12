@@ -33,4 +33,4 @@ No dependencies.
 | Hold Tab | Show every threat |
 | Esc | Pause |
 
-Debug URL flags: `?seed=1234`, `?floor=13`.
+Debug URL flags: `?seed=1234`, `?floor=13`, `?debug=1` (FPS; K kills the enemy king, H sets its hp to 15 / 6 / 1).
