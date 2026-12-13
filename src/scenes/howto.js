@@ -1,4 +1,4 @@
-// How to Play: seven pages, each with a small board diagram drawn with the real sprites.
+// How to Play: eight pages, each with a small board diagram drawn with the real sprites.
 import * as R from '../rules/index.js';
 import { C } from '../gfx/palette.js';
 import { drawText, wrapText, measure } from '../gfx/font.js';
@@ -169,18 +169,40 @@ const PAGES = [
     },
   },
   {
-    title: 'THE HOLLOW REGENT',
+    title: 'CROSSROADS AND DAILIES',
     text: [
-      'FLOOR 13: THE HOLLOW REGENT, A QUEEN-LIKE TYRANT WITH A GREAT POOL OF HEALTH.',
-      'IT SUMMONS KNIGHTS AND ROOKS FROM THE DARK.',
-      'BELOW HALF HEALTH IT ARMS LIGHTNING ON YOUR ROW AND COLUMN. MOVE BEFORE IT FALLS.',
+      'AFTER THE PACT ON FLOORS 2, 6 AND 10 YOU REACH A CROSSROADS: A STRANGE EVENT WITH A CHOICE. SOME OPTIONS COST HP OR GRANT A BURDEN. THE LAST ONE IS ALWAYS FREE.',
+      'THE DAILY CHALLENGE IS ONE SHARED SEED PER DAY WITH A FIXED STARTING BOON AND BURDEN. ONLY THE FIRST RUN OF THE DAY IS RECORDED.',
     ],
     cols: 0, rows: 0,
     diagram(ctx, x0, y0, t) {
-      drawSprite(ctx, 'regent', x0 + 50, y0 + 60, { frame: Math.floor(t / 560) & 1 });
+      panel(ctx, x0 - 6, y0 - 4, 112, 102, { fill: C.SHADOW, border: C.ASH, shadow: false });
+      drawText(ctx, 'ASH SHRINE', x0 + 50, y0 + 2, C.BONE, { align: 'center', shadow: true });
+      const opt = (i, label, on) => {
+        panel(ctx, x0, y0 + 16 + i * 22, 100, 18, { fill: on ? C.DEEP : C.SHADOW, border: on ? C.EMBER : C.ASH, shadow: false });
+        drawText(ctx, `${i + 1}`, x0 + 5, y0 + 22 + i * 22, on ? C.EMBER : C.ASH);
+        drawText(ctx, label, x0 + 15, y0 + 22 + i * 22, on ? C.EMBER : C.BONE);
+      };
+      opt(0, 'OFFER BLOOD', Math.floor(t / 900) % 2 === 0);
+      opt(1, 'PASS', Math.floor(t / 900) % 2 === 1);
+      drawIcon(ctx, 'heart', x0 + 6, y0 + 64);
+      drawText(ctx, 'DAILY 2026-12-12', x0 + 50, y0 + 80, C.GOLD, { align: 'center', shadow: true });
+    },
+  },
+  {
+    title: 'THE BOSSES',
+    text: [
+      'FLOOR 13 HOLDS A BOSS. THE HOLLOW REGENT IS A QUEEN-LIKE TYRANT: IT SUMMONS KNIGHTS AND ROOKS, THEN ARMS LIGHTNING ON YOUR ROW AND COLUMN.',
+      'AFTER YOUR FIRST VICTORY THE GILDED WARDEN MAY GUARD THE LAST FLOOR INSTEAD. WHILE A BASTION STANDS IT TAKES AT MOST 1 DAMAGE PER ACTION. BREAK THE BASTIONS FIRST.',
+    ],
+    cols: 0, rows: 0,
+    diagram(ctx, x0, y0, t) {
+      const f = Math.floor(t / 560) & 1;
+      drawSprite(ctx, Math.floor(t / 3000) % 2 ? 'warden' : 'regent', x0 + 40, y0 + 62, { frame: f });
+      drawSprite(ctx, 'bastion', x0 + 82, y0 + 62, { frame: f });
       ctx.fillStyle = C.BLOOD;
       ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t / 120);
-      ctx.fillRect(x0 + 8, y0 + 66, 84, 2);
+      ctx.fillRect(x0 + 8, y0 + 68, 84, 2);
       ctx.globalAlpha = 1;
     },
   },

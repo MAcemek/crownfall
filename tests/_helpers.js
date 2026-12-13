@@ -8,13 +8,13 @@ export function makeRun({ seed = 1, pieces = [], player = {}, boons = [], burden
   run.boons = boons.slice();
   run.burdens = burdens.slice();
   const list = pieces.slice();
-  if (!list.some((p) => p.type === 'king' || p.type === 'regent')) list.push({ type: 'king', x: 7, y: 0, cd: 4 });
+  if (!list.some((p) => p.type === 'king' || p.type === 'regent' || p.type === 'warden')) list.push({ type: 'king', x: 7, y: 0, cd: 4 });
   run.board.pieces = list.map((p, i) => {
     const cdMax = cdMaxFor(p.type, run.burdens);
     const maxHp = maxHpFor(p.type, run.burdens);
     return {
       id: i + 1, type: p.type, x: p.x, y: p.y, hp: p.hp ?? maxHp, maxHp,
-      cd: p.cd ?? cdMax + 1, cdMax, armorUsed: false,
+      cd: p.type === 'bastion' ? 0 : (p.cd ?? cdMax + 1), cdMax, armorUsed: false,
     };
   });
   run.board.nextId = list.length + 1;

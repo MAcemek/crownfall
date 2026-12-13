@@ -19,7 +19,7 @@ export function scoreRun(run) {
   for (const t of stats.floorTurns || []) speed += Math.max(0, S.parTurns - t) * S.perTurnUnderPar;
   const floors = (stats.floorsCleared || 0) * S.floor;
   const kills = value * S.killPerValue;
-  const boss = (byType.regent || 0) > 0 ? S.boss : 0;
+  const boss = (byType.regent || 0) + (byType.warden || 0) > 0 ? S.boss : 0;
   const victory = run.phase === 'won' ? S.victory : 0;
   const damage = -(stats.damageTaken || 0) * S.perDamage;
   const multiplier = 1 + (run.ascension || 0) * S.perAscension;

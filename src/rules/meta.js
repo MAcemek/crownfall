@@ -6,7 +6,7 @@ import { CONFIG } from './config.js';
 export function newMeta() {
   return {
     version: 1, runs: 0, wins: 0, bestFloor: 0, totalKills: 0, unlocked: [], maxAscension: 0,
-    bestByAscension: {}, highScores: [],
+    bestByAscension: {}, highScores: [], dailies: [],
   };
 }
 
@@ -14,6 +14,7 @@ export function newMeta() {
 export function normalizeMeta(meta) {
   const m = Object.assign(newMeta(), structuredClone(meta && typeof meta === 'object' ? meta : {}));
   if (!Array.isArray(m.highScores)) m.highScores = [];
+  if (!Array.isArray(m.dailies)) m.dailies = [];
   if (!Array.isArray(m.unlocked)) m.unlocked = [];
   if (!m.bestByAscension || typeof m.bestByAscension !== 'object') m.bestByAscension = {};
   return m;
@@ -32,9 +33,27 @@ export function recordScore(meta, entry) {
   return { meta: m, rank: idx + 1 };
 }
 
+// Store a daily result: only the first entry per date counts; newest first, CONFIG.daily.keep kept.
+// first === false means that date was already recorded and nothing changed.
+export function recordDaily(meta, entry) {
+  const m = normalizeMeta(meta);
+  if (m.dailies.some((e) => e && e.date === entry.date)) return { meta: m, first: false };
+  m.dailies.unshift({ ...entry });
+  m.dailies = m.dailies.slice(0, CONFIG.daily.keep);
+  return { meta: m, first: true };
+}
+
 export function applyRunResult(meta, run) {
   const m = normalizeMeta(meta);
   const won = run.phase === 'won';
+  if (run.mode === 'tutorial') return { meta: m, newlyUnlocked: [] }; // practice: never recorded
+  if (run.mode === 'daily') {
+    // dailies count as runs, kills and best floor, but unlock nothing and never touch ascension progress
+    m.runs += 1;
+    m.bestFloor = Math.max(m.bestFloor, run.floor);
+    m.totalKills += run.stats.kills;
+    return { meta: m, newlyUnlocked: [] };
+  }
   m.runs += 1;
   if (won) m.wins += 1;
   m.bestFloor = Math.max(m.bestFloor, run.floor);

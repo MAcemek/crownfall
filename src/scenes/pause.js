@@ -3,7 +3,8 @@ import { C } from '../gfx/palette.js';
 import { drawText } from '../gfx/font.js';
 import { dim, panel, Menu } from '../gfx/draw.js';
 
-export function createPause(app, { onResume, onRestart }) {
+export function createPause(app, { onResume, onRestart, run }) {
+  const tutorial = !!run && run.mode === 'tutorial';
   let mode = 'menu';
   const sfx = (n) => app.audio.sfx(n);
   const resume = () => {
@@ -42,10 +43,10 @@ export function createPause(app, { onResume, onRestart }) {
       drawText(ctx, 'PAUSED', 192, 40, C.BONE, { align: 'center', scale: 2, shadow: true });
       if (mode === 'menu') {
         menu.draw(ctx);
-        drawText(ctx, 'MAIN MENU KEEPS YOUR RUN SAVED', 192, 166, C.ASH, { align: 'center' });
+        drawText(ctx, tutorial ? 'MAIN MENU LEAVES THE TUTORIAL' : 'MAIN MENU KEEPS YOUR RUN SAVED', 192, 166, C.ASH, { align: 'center' });
       } else {
         drawText(ctx, 'RESTART? Y/N', 192, 70, C.BLOOD, { align: 'center', scale: 2, shadow: true });
-        drawText(ctx, 'THIS RUN WILL COUNT AS A DEATH', 192, 92, C.ASH, { align: 'center' });
+        drawText(ctx, tutorial ? 'THE TUTORIAL BEGINS AGAIN' : 'THIS RUN WILL COUNT AS A DEATH', 192, 92, C.ASH, { align: 'center' });
         confirm.draw(ctx);
       }
     },

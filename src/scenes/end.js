@@ -6,12 +6,14 @@ import { drawText } from '../gfx/font.js';
 import { drawBackground, drawVignette, Motes, Menu, panel } from '../gfx/draw.js';
 import { drawMini, drawBoonIcon } from '../gfx/sprites.js';
 import { Particles } from '../gfx/particles.js';
-import { restartRun, scoreRun, killsByType } from '../core/compat.js';
+import { freshRunLike, scoreRun, killsByType, modeOf, bossOf, localDate } from '../core/compat.js';
 
-const TYPES = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king', 'regent'];
+const TYPES = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king', 'bastion', 'regent', 'warden'];
 
-export function createEnd(app, { run, newly = [], rank, score, breakdown, practice = false }) {
+export function createEnd(app, { run, newly = [], rank, score, breakdown, practice = false, date }) {
   const won = run.phase === 'won';
+  const daily = modeOf(run) === 'daily';
+  const dailyDate = date || run.dailyDate || localDate();
   const motes = new Motes(40);
   const fx = new Particles();
   let time = 0;
@@ -26,8 +28,8 @@ export function createEnd(app, { run, newly = [], rank, score, breakdown, practi
       {
         label: 'RESTART',
         onSelect: () => {
-          const seed = (Math.random() * 4294967296) >>> 0;
-          app.setRoot(app.make.game(app, { run: restartRun(run, seed, app.meta.unlocked || []) }));
+          // keeps the mode: a daily restarts the day's course (as practice once recorded), normal gets a new seed
+          app.setRoot(app.make.game(app, { run: freshRunLike(run, app.meta) }));
         },
       },
       { label: 'MAIN MENU', onSelect: () => app.setRoot(app.make.title(app)) },
@@ -81,10 +83,12 @@ export function createEnd(app, { run, newly = [], rank, score, breakdown, practi
     draw(ctx) {
       drawBackground(ctx, motes);
       fx.draw(ctx);
-      const title = won ? 'THE REGENT IS NO MORE' : 'THE CROWN FALLS';
+      const title = won ? (bossOf(run) === 'warden' ? 'THE WARDEN IS NO MORE' : 'THE REGENT IS NO MORE') : 'THE CROWN FALLS';
       ctx.globalAlpha = Math.min(1, time / 500);
-      drawText(ctx, title, 193, 7, C.INK, { align: 'center', scale: 2 });
-      drawText(ctx, title, 192, 6, accent, { align: 'center', scale: 2 });
+      const ty = daily ? 3 : 6;
+      drawText(ctx, title, 193, ty + 1, C.INK, { align: 'center', scale: 2 });
+      drawText(ctx, title, 192, ty, accent, { align: 'center', scale: 2 });
+      if (daily) drawText(ctx, `DAILY ${dailyDate}`, 192, 18, C.GOLD, { align: 'center', shadow: true });
       // score panel
       panel(ctx, 12, 26, 176, 98);
       const k = Math.min(1, time / 1500);
@@ -99,7 +103,8 @@ export function createEnd(app, { run, newly = [], rank, score, breakdown, practi
       });
       ctx.globalAlpha = Math.min(1, time / 500);
       if (breakdown && breakdown.multiplier && breakdown.multiplier !== 1) drawText(ctx, `ASCENSION X${Number(breakdown.multiplier).toFixed(2)}`, 22, 52 + lines.length * 9 + 2, C.EMBER_DARK);
-      if (practice) drawText(ctx, 'PRACTICE - NOT RECORDED', 100, 114, C.EMBER_DARK, { align: 'center' });
+      if (practice) drawText(ctx, daily ? 'DAILY PRACTICE - NOT RECORDED' : 'PRACTICE - NOT RECORDED', 100, 114, C.EMBER_DARK, { align: 'center' });
+      else if (daily) drawText(ctx, `DAILY RECORDED: ${won ? 'VICTORY' : 'FLOOR ' + run.floor}`, 100, 114, C.GOLD, { align: 'center', shadow: true });
       else if (rank > 0 && score > 0 && time > 1500) {
         const blink = Math.floor(time / 350) % 2 === 0;
         drawText(ctx, `NEW HIGH SCORE #${rank}`, 100, 114, blink ? C.GOLD : C.WHITE, { align: 'center', shadow: true });
@@ -127,14 +132,14 @@ export function createEnd(app, { run, newly = [], rank, score, breakdown, practi
           const n = kb[t] || 0;
           if (!n) continue;
           any = true;
-          const big = t === 'regent';
+          const big = t === 'regent' || t === 'warden';
           const w = (big ? 16 : 8) + 2 + (String(n).length + 1) * 6 + 8;
           if (x + w - 8 > 366 && x > 204) {
             x = 204;
             row++;
           }
           const by = 90 + row * 17;
-          const sz = drawMini(ctx, t, x, big ? by - 1 : by + 2, big ? { large: true } : { tint: C.FOG });
+          const sz = drawMini(ctx, t, x, big ? by - 1 : by + 1, big ? { large: true } : { tint: C.FOG });
           drawText(ctx, `X${n}`, x + sz.w + 2, by + 8, C.BONE);
           x += w;
         }

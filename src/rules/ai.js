@@ -2,6 +2,7 @@
 // Deterministic enemy movement (SPEC sections 9 and 17). Ties always break by (y, then x).
 import { inBounds, key, cheb, occupancy, KNIGHT_OFFSETS, KING_OFFSETS } from './board.js';
 import { attackTiles, moveTiles } from './pieces.js';
+import { CONFIG } from './config.js';
 
 function knightDistMap(pieces, mover, player) {
   const occ = occupancy(pieces, mover.id);
@@ -116,6 +117,47 @@ function kingChoose(ctx) {
   return best && sc(best) < cur ? best : null;
 }
 
+// The Gilded Warden (SPEC 21): steps like a king, keeps at least 2 tiles from the Crown, hugs its bastions and
+// prefers a firing line (rook reach) on the player. Phase 3 lets it step twice (both squares empty).
+function wardenChoose(ctx) {
+  const { board, piece, player } = ctx;
+  const one = candidates(ctx);
+  let cands = one;
+  if (board.bossPhase >= 3 && CONFIG.boss.wardenPhase3Steps >= 2) {
+    const seen = new Set(one.map((t) => key(t.x, t.y)));
+    cands = one.slice();
+    const occ = ctx.occupancy;
+    for (const a of one) {
+      for (const [dx, dy] of KING_OFFSETS) {
+        const t = { x: a.x + dx, y: a.y + dy };
+        const k = key(t.x, t.y);
+        if (!inBounds(t.x, t.y) || seen.has(k) || occ.has(k)) continue;
+        if (t.x === player.x && t.y === player.y) continue;
+        if (t.x === piece.x && t.y === piece.y) continue;
+        seen.add(k);
+        cands.push(t);
+      }
+    }
+    cands.sort(sortYX);
+  }
+  if (!cands.length) return null;
+  const bastions = board.pieces.filter((o) => o.type === 'bastion');
+  const others = board.pieces.filter((p) => p.id !== piece.id);
+  const sc = (t) => {
+    const d = cheb(t, player);
+    const moved = { ...piece, x: t.x, y: t.y };
+    const atk = atPlayer(attackTiles([...others, moved], moved), player);
+    let s = d < 2 ? 100 : 0;
+    if (atk) s -= 3;
+    if (bastions.length) s += 0.1 * Math.min(...bastions.map((b) => cheb(b, t)));
+    s += 0.3 * d; // closes in to its firing lines, but never inside 2 tiles
+    return s;
+  };
+  const cur = sc(piece);
+  const best = pickLowest(cands, sc);
+  return best && sc(best) < cur ? best : null;
+}
+
 /** Per-piece behaviours (SPEC 17). Each takes ctx = { board, piece, player, burdens, occupancy }. */
 export const BEHAVIOURS = {
   pawn: { chooseMove: pawnChoose },
@@ -125,6 +167,8 @@ export const BEHAVIOURS = {
   queen: { chooseMove: (ctx) => sliderChoose(ctx, false) },
   king: { chooseMove: kingChoose },
   regent: { chooseMove: (ctx) => sliderChoose(ctx, false) },
+  warden: { chooseMove: wardenChoose },
+  bastion: { chooseMove: () => null },
 };
 
 export function chooseMove(board, piece, player, burdens = []) {

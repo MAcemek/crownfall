@@ -19,14 +19,18 @@ import { saveRun, clearRun } from '../core/save.js';
 import { createTurnManager, STATES } from '../core/turnManager.js';
 import { actionOf, dirVec, codeLabel } from '../core/keys.js';
 import {
-  RARITY, boonDef, rarityOf, categoryOf, scoreRun, soonThreats, finishRun, restartRun, isPractice,
+  RARITY, boonDef, rarityOf, categoryOf, scoreRun, soonThreats, finishRun, isPractice,
+  modeOf, bossOf, BOSS_NAME, freshRunLike,
 } from '../core/compat.js';
+import { TutorialGuide } from './tutorial.js';
 
 const TAU = Math.PI * 2;
 const STEP = TAU / 16;
 const key = (x, y) => `${x},${y}`;
 const RARITY_COL = { common: C.FOG, rare: C.BONE, legendary: C.GOLD };
 const ENEMY_EVENTS = new Set(['hazardStrike', 'hazardWarn', 'enemyAttack', 'playerHurt', 'enemyMove', 'promote', 'spawn', 'incoming']);
+const BOSS_TYPES = new Set(['regent', 'warden']);
+const needsChoice = (phase) => phase === 'pact' || phase === 'sanctuary' || phase === 'crossroads';
 
 function safe(fn, dflt) {
   try {
@@ -73,12 +77,14 @@ export class GameScene {
     this.iconRects = [];
     this.death = null;
     this.practice = !!opts.practice;
-    this.recordCtx = { done: false, practice: this.practice };
+    this.mode = modeOf(run);
+    this.guide = this.mode === 'tutorial' ? new TutorialGuide(this) : null;
+    this.recordCtx = { done: false, practice: this.practice, dailyDate: run.dailyDate };
     this.phases = new Map();
     this.pvCache = new Map();
     this.pactOpen = false;
     this.debug = !!opts.debug;
-    const initial = run.phase === 'pact' || run.phase === 'sanctuary' ? STATES.UPGRADE_SELECTION : run.phase === 'floor' ? STATES.PLAYER_TURN : STATES.GAME_OVER;
+    const initial = needsChoice(run.phase) ? STATES.UPGRADE_SELECTION : run.phase === 'floor' ? STATES.PLAYER_TURN : STATES.GAME_OVER;
     this.tm = createTurnManager({ debug: this.debug, initial });
     this.vm = this.buildVM(run);
     this.refresh();
@@ -102,13 +108,27 @@ export class GameScene {
   }
 
   // ------------------------------------------------------------ lifecycle
+  /** The floor banner text: the boss floor names the boss (regent or warden). */
+  floorTitle(run) {
+    const name = run.floor === 13 ? BOSS_NAME[bossOf(run)] : run.board.formation;
+    return `FLOOR ${run.floor} - ${name}`;
+  }
+
+  /** The tutorial never touches the single save slot (a real run may be waiting in it). */
+  persist(run) {
+    if (this.mode !== 'tutorial') saveRun(run);
+  }
+
   enter() {
     this.app.music.play(this.run.floor === 13 ? 'regent' : 'court');
     if (this.run.phase === 'pact' || this.run.phase === 'sanctuary') {
       this.openPact();
+    } else if (this.run.phase === 'crossroads') {
+      this.openCrossroads();
     } else if (this.run.phase === 'floor') {
-      saveRun(this.run); // a fresh run is continuable from turn 0
-      this.banner(`FLOOR ${this.run.floor} - ${this.run.board.formation}`);
+      this.persist(this.run); // a fresh run is continuable from turn 0
+      if (this.guide) this.guide.adjust(this.run);
+      else this.banner(this.floorTitle(this.run));
       this.introFade();
     }
   }
@@ -147,6 +167,7 @@ export class GameScene {
       },
       hud: { hp: run.player.hp, embers: run.player.embers, ward: run.player.ward },
       warns: run.board.hazards.filter((h) => h.armed).map((h) => ({ axis: h.axis, index: h.index })),
+      incomings: [run.board.incoming, ...(run.board.incomingMore || [])].filter(Boolean).map((g) => ({ ...g })),
       incoming: run.board.incoming ? { ...run.board.incoming } : null,
     };
   }
@@ -225,7 +246,8 @@ export class GameScene {
   begin(res, mode) {
     // persist at action time (not after the animation) so quitting mid-animation can never undo the result
     if (res.run.phase === 'dead' || res.run.phase === 'won') finishRun(this.app, res.run, clearRun, this.recordCtx);
-    else saveRun(res.run);
+    else this.persist(res.run);
+    if (this.guide) this.guide.queue(res.events);
     this.hover = null;
     this.pending = null;
     const sp = splitEvents(res.events);
@@ -272,6 +294,7 @@ export class GameScene {
     this.vm = this.buildVM(next);
     this.refresh();
     this.pvCache.clear();
+    if (this.guide) this.guide.commit(next);
     if (next.phase === 'dead' || next.phase === 'won') {
       if (a.mode === 'player') this.tm.to(STATES.GAME_OVER);
       this.endRun(next);
@@ -281,6 +304,11 @@ export class GameScene {
     if (next.phase === 'pact' || next.phase === 'sanctuary') {
       if (a.mode === 'player') this.tm.to(STATES.UPGRADE_SELECTION);
       this.openPact();
+      return;
+    }
+    if (next.phase === 'crossroads') {
+      if (a.mode === 'player') this.tm.to(STATES.UPGRADE_SELECTION);
+      this.openCrossroads();
       return;
     }
     this.tm.to(STATES.PLAYER_TURN);
@@ -302,12 +330,34 @@ export class GameScene {
         onReroll: (action) => {
           const res = R.step(this.run, action);
           this.run = res.run;
-          saveRun(this.run);
+          this.persist(this.run);
           return this.run;
         },
         onPick: (action) => {
           this.pactOpen = false;
           this.begin(R.step(this.run, action), 'upgrade');
+        },
+      })
+    );
+  }
+
+  /** The crossroads scene (SPEC section 20): same hand-off as the pact; the choice is saved before the result text plays. */
+  openCrossroads() {
+    if (this.pactOpen) return;
+    this.pactOpen = true;
+    this.pending = null;
+    this.app.push(
+      this.app.make.crossroads(this.app, {
+        run: this.run,
+        onPause: () => this.openPause(),
+        onPick: (action) => {
+          const res = R.step(this.run, action);
+          if (res && res.events && res.events.length) this.persist(res.run);
+          return res;
+        },
+        onDone: (res) => {
+          this.pactOpen = false;
+          this.begin(res, 'upgrade');
         },
       })
     );
@@ -330,14 +380,29 @@ export class GameScene {
   restart() {
     const app = this.app;
     finishRun(app, { ...this.run, phase: 'dead' }, clearRun, this.recordCtx);
-    const seed = (Math.random() * 4294967296) >>> 0;
-    const run = restartRun(this.run, seed, app.meta.unlocked || []);
+    // restarting keeps the mode: tutorial restarts the tutorial, a daily restarts the day's course (practice now)
+    const run = freshRunLike(this.run, app.meta);
     app.setRoot(app.make.game(app, { run }));
   }
 
   endRun(run) {
     const result = finishRun(this.app, run, clearRun, this.recordCtx);
+    if (this.guide) {
+      this.guide.finish(run.phase === 'won' ? 'won' : 'dead');
+      if (run.phase === 'won') {
+        this.app.settings.tutorialSeen = true;
+        this.app.applySettings();
+      }
+      return;
+    }
     this.app.setRoot(this.app.make.end(this.app, { run, ...result }));
+  }
+
+  /** Leave the tutorial (completed or skipped): remember it was seen, back to the title. */
+  leaveTutorial() {
+    this.app.settings.tutorialSeen = true;
+    this.app.applySettings();
+    this.app.setRoot(this.app.make.title(this.app));
   }
 
   // ------------------------------------------------------------ aim mode
@@ -426,7 +491,19 @@ export class GameScene {
     } else this.invalidMove(tx, ty, [dx, dy]);
   }
 
+  /** Tutorial end card: Enter / Space / click leaves (or retries after a fall). Returns true when it consumed the input. */
+  guideFinal(e) {
+    const g = this.guide;
+    if (!g || !g.final) return false;
+    if (g.t < 500) return true;
+    if (e && !(e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter' || e.code === 'Escape')) return true;
+    if (g.final === 'won') this.leaveTutorial();
+    else this.app.setRoot(this.app.make.game(this.app, { run: freshRunLike(this.run, this.app.meta) }));
+    return true;
+  }
+
   key(e) {
+    if (this.guideFinal(e)) return;
     const c = e.code;
     const act = actionOf(c, this.keys);
     if (act === 'pause' || c === 'Escape') {
@@ -463,9 +540,10 @@ export class GameScene {
     else if (act === 'fire') this.quickFire();
     else if (v) this.doDir(v[0], v[1], e.shiftKey);
     else if (this.debug && c === 'KeyH') {
-      const t = this.run.board.pieces.find((p) => p.type === 'regent' || p.type === 'king');
+      const t = this.run.board.pieces.find((p) => p.type === 'regent' || p.type === 'warden' || p.type === 'king');
       if (t) {
-        t.hp = t.hp > 15 ? 15 : t.hp > 6 ? 6 : 1;
+        const w = t.type === 'warden';
+        t.hp = t.hp > (w ? 18 : 15) ? (w ? 18 : 15) : t.hp > (w ? 8 : 6) ? (w ? 8 : 6) : 1;
         this.vm = this.buildVM(this.run);
         this.refresh();
       }
@@ -557,15 +635,20 @@ export class GameScene {
 
   pieceAt(t) {
     for (const e of this.vm.ents.values()) if (e.x === t.x && e.y === t.y) return e;
-    const inc = this.vm.incoming;
-    return inc && inc.x === t.x && inc.y === t.y ? inc : null;
+    return this.vm.incomings.find((g) => g.x === t.x && g.y === t.y) || null;
   }
 
   pointer(mx, my, button, info = { type: 'mouse' }) {
     const touch = info.type !== 'mouse';
     this.tipTile = null;
     this.tipIcon = null;
+    if (this.guideFinal(null)) return;
     if (this.tm.state === STATES.PAUSED) return;
+    if (this.guide && (button === 0 || touch) && this.guide.skipHit(mx, my)) {
+      this.app.audio.sfx('uiSelect');
+      this.leaveTutorial();
+      return;
+    }
     if (button === 0 || touch) {
       const b = this.barHit(mx, my);
       if (b) {
@@ -974,6 +1057,21 @@ export class GameScene {
         }
         return T(20);
       }
+      case 'shielded': {
+        // a blow glanced off the Warden's bastion shield: metallic clang + sparks + a flash of plate
+        const e = ents.get(ev.id);
+        const c = e ? this.entCenter(e) : { x: BX + 4 * TS, y: BY + 10 };
+        au.sfx('clang');
+        this.sparks(c.x, c.y, 12, C.WHITE, 90, 360);
+        this.sparks(c.x, c.y, 8, C.GOLD, 70, 420);
+        this.ringFx(c.x, c.y, C.GOLD, 260, 6, 18);
+        this.fx.text('SHIELDED', c.x, c.y + 14, C.GOLD, { vy: 8 });
+        if (e) this.flash(e, C.GOLD, 110);
+        shake.add(2, 120);
+        return T(90);
+      }
+      case 'crossroads':
+        return 0;
       case 'kill': {
         const e = ents.get(ev.id);
         const type = e ? e.type : ev.type;
@@ -983,7 +1081,7 @@ export class GameScene {
         this.sparks(BX + ex * TS + 10, BY + ey * TS + 8, 8, C.BONE, 70, 400);
         ents.delete(ev.id);
         au.sfx('kill');
-        shake.add(type === 'king' || type === 'regent' ? 5 : 2, 180);
+        shake.add(type === 'king' || BOSS_TYPES.has(type) ? 5 : 2, 180);
         return T(70);
       }
       case 'kindle':
@@ -1083,11 +1181,14 @@ export class GameScene {
         return T(220);
       }
       case 'incoming':
-        vm.incoming = { x: ev.x, y: ev.y, type: ev.type };
+        if (!vm.incomings.some((g) => g.x === ev.x && g.y === ev.y)) vm.incomings.push({ x: ev.x, y: ev.y, type: ev.type });
+        vm.incoming = vm.incomings[0] || null;
         au.sfx('hazardWarn');
         return T(60);
       case 'spawn': {
-        vm.incoming = null;
+        const gi = vm.incomings.findIndex((g) => g.x === ev.piece.x && g.y === ev.piece.y);
+        vm.incomings.splice(gi >= 0 ? gi : 0, 1);
+        vm.incoming = vm.incomings[0] || null;
         const e = this.makeEnt(ev.piece, 0);
         ents.set(e.id, e);
         this.tw.to(e, { alpha: 1 }, T(380), ease.outQuad);
@@ -1096,9 +1197,10 @@ export class GameScene {
         return T(120);
       }
       case 'bossPhase':
-        this.banner(ev.phase === 2 ? 'LIGHTNING GATHERS' : 'THE REGENT HUNTS', 'PHASE ' + ev.phase);
+        if (bossOf(this.run) === 'warden') this.banner(ev.phase === 2 ? 'THE WALL RISES' : 'THE WARDEN HUNTS', 'PHASE ' + ev.phase);
+        else this.banner(ev.phase === 2 ? 'LIGHTNING GATHERS' : 'THE REGENT HUNTS', 'PHASE ' + ev.phase);
         shake.add(5, 400);
-        au.sfx('lightning');
+        au.sfx(bossOf(this.run) === 'warden' ? 'clang' : 'lightning');
         return T(520);
       case 'floorClear': {
         let i = 0;
@@ -1133,7 +1235,7 @@ export class GameScene {
       }
       case 'victory':
         au.sfx('victory');
-        this.banner('THE REGENT FALLS');
+        this.banner(this.mode === 'tutorial' ? 'THE KING FALLS' : bossOf(this.run) === 'warden' ? 'THE WARDEN FALLS' : 'THE REGENT FALLS');
         return T(900);
       case 'newFloor': {
         this.run = a.next;
@@ -1145,7 +1247,7 @@ export class GameScene {
           this.tw.to(e, { alpha: 1 }, T(360), ease.outQuad, { delay: T(i++ * 55) });
         }
         this.tw.to(this, { veil: 0 }, T(500), ease.outQuad);
-        this.banner(`FLOOR ${ev.floor} - ${a.next.board.formation}`);
+        this.banner(this.floorTitle(a.next));
         au.sfx('spawn');
         return T(450);
       }
@@ -1182,6 +1284,7 @@ export class GameScene {
     for (const e of this.vm.ents.values()) decay(e);
     this.updateDeath(dt);
     this.runAnim(dt);
+    if (this.guide) this.guide.update(dt);
     const tc = this.touch;
     if (tc) {
       tc.t += dt;
@@ -1271,6 +1374,10 @@ export class GameScene {
     this.drawActionBar(ctx);
     this.drawTooltip(ctx);
     this.drawHint(ctx);
+    if (this.guide) {
+      this.guide.drawPrompt(ctx);
+      this.guide.drawFinal(ctx);
+    }
     if (this.debug) drawText(ctx, `${this.app.fps | 0} FPS ${this.tm.state}`, 4, 182, C.EMBER);
   }
 
@@ -1433,8 +1540,11 @@ export class GameScene {
   }
 
   drawGhost(ctx) {
-    const g = this.vm.incoming;
-    if (!g || this.run.phase !== 'floor') return;
+    if (this.run.phase !== 'floor') return;
+    for (const g of this.vm.incomings) this.drawGhostAt(ctx, g);
+  }
+
+  drawGhostAt(ctx, g) {
     const tx = BX + g.x * TS;
     const ty = BY + g.y * TS;
     const pulse = 0.5 + 0.5 * Math.sin(this.time / 170);
@@ -1519,8 +1629,10 @@ export class GameScene {
     const vm = this.vm;
     const stats = safe(() => R.deriveStats(run), { maxHp: 3, maxEmbers: 3 });
     this.iconRects = [];
-    drawText(ctx, `FLOOR ${run.floor}/13`, 4, 6, C.BONE, { shadow: true });
-    drawText(ctx, run.board.formation, 192, 6, run.floor === 13 ? C.BLOOD : C.FOG, { align: 'center', shadow: true });
+    const floorTxt = this.guide ? 'TUTORIAL' : `FLOOR ${run.floor}/13`;
+    drawText(ctx, floorTxt, 4, 6, C.BONE, { shadow: true });
+    if (this.mode === 'daily') drawText(ctx, 'DAILY', 4 + measure(floorTxt) + 6, 6, C.GOLD, { shadow: true });
+    drawText(ctx, this.guide ? '' : run.floor === 13 ? BOSS_NAME[bossOf(run)] : run.board.formation, 192, 6, run.floor === 13 ? C.BLOOD : C.FOG, { align: 'center', shadow: true });
     drawText(ctx, `SCORE ${scoreRun(run).total}`, 380, 6, C.EMBER, { align: 'right', shadow: true });
     ctx.fillStyle = C.SHADOW;
     ctx.fillRect(4, 17, 376, 1);
@@ -1550,29 +1662,34 @@ export class GameScene {
     drawIcon(ctx, 'ward', 4, y, vm.hud.ward ? 1 : 0.3);
     drawText(ctx, vm.hud.ward ? 'WARD READY' : 'NO WARD', 15, y + 1, vm.hud.ward ? C.BONE : C.ASH);
     y += 12;
-    if (run.floor < 13) {
-      if (vm.incoming) {
-        const blink = Math.floor(this.time / 300) % 2 === 0;
-        drawText(ctx, 'REINFORCEMENT', 4, y, blink ? C.BLOOD : C.BONE);
-        drawText(ctx, 'NEXT TURN', 4, y + 8, blink ? C.BLOOD : C.BONE);
-      } else {
-        drawText(ctx, 'REINFORCEMENTS', 4, y, C.ASH);
-        drawText(ctx, `IN ${run.board.reinforceIn}`, 4, y + 8, run.board.reinforceIn <= 2 ? C.BLOOD : C.FOG);
-      }
-    } else drawText(ctx, 'COURT IS HOLLOW', 4, y, C.ASH);
+    if (this.guide) {
+      drawMini(ctx, 'pawn', 4, y - 1);
+      drawText(ctx, `FOES ${vm.ents.size}`, 15, y, C.BONE);
+      drawText(ctx, `TURN ${run.board.turn}`, 62, y, C.FOG);
+    } else if (vm.incoming) {
+      const blink = Math.floor(this.time / 300) % 2 === 0;
+      drawText(ctx, run.floor < 13 ? 'REINFORCEMENT' : 'PAWN WALL', 4, y, blink ? C.BLOOD : C.BONE);
+      drawText(ctx, 'NEXT TURN', 4, y + 8, blink ? C.BLOOD : C.BONE);
+    } else if (run.floor < 13) {
+      drawText(ctx, 'REINFORCEMENTS', 4, y, C.ASH);
+      drawText(ctx, `IN ${run.board.reinforceIn}`, 4, y + 8, run.board.reinforceIn <= 2 ? C.BLOOD : C.FOG);
+    } else drawText(ctx, bossOf(run) === 'warden' ? 'THE WARDEN HOLDS' : 'COURT IS HOLLOW', 4, y, C.ASH);
     y += 20;
-    drawText(ctx, `COURT ${vm.ents.size}`, 4, y, C.BONE);
-    drawText(ctx, `TURN ${run.board.turn}`, 4, y + 9, C.FOG);
-    y += 22;
-    drawText(ctx, 'BOONS', 4, y, C.EMBER_DARK);
-    divider(ctx, 4, y + 8, 96, C.DEEP);
-    y += 12;
-    if (!run.boons.length) drawText(ctx, 'NONE YET', 4, y, C.ASH);
-    else this.drawIconGrid(ctx, run.boons, 4, y, 7, false);
+    if (!this.guide) {
+      drawMini(ctx, 'pawn', 4, y - 1);
+      drawText(ctx, `FOES ${vm.ents.size}`, 15, y, C.BONE);
+      drawText(ctx, `TURN ${run.board.turn}`, 4, y + 9, C.FOG);
+      y += 22;
+      drawText(ctx, 'BOONS', 4, y, C.EMBER_DARK);
+      divider(ctx, 4, y + 8, 96, C.DEEP);
+      y += 12;
+      if (!run.boons.length) drawText(ctx, 'NONE YET', 4, y, C.ASH);
+      else this.drawIconGrid(ctx, run.boons, 4, y, 7, false);
+    }
 
     // right panel: roster
     // the objective (king / regent) always leads the roster, even though its piece value is 0
-    const rank = (t) => (t === 'regent' ? 200 : t === 'king' ? 100 : (R.PIECES[t] || {}).value || 0);
+    const rank = (t) => (BOSS_TYPES.has(t) ? 200 : t === 'king' ? 100 : (R.PIECES[t] || {}).value || 0);
     const pieces = [...vm.ents.values()].sort((a, b) => rank(b.type) - rank(a.type) || a.id - b.id);
     let ry = 24;
     drawText(ctx, 'THE COURT', 282, ry, C.EMBER_DARK);
@@ -1587,10 +1704,12 @@ export class GameScene {
         ctx.fillRect(281, ry - 1, 99, 10);
         ctx.globalAlpha = 1;
       }
-      drawMini(ctx, e.type, 283, ry - 1);
+      if (BOSS_TYPES.has(e.type)) drawMini(ctx, e.type, 283, ry - 1);
+      else drawMini(ctx, e.type, 285, ry + 1);
       bar(ctx, 296, ry + 2, 30, 5, e.hp / Math.max(1, e.maxHp), ready ? C.BLOOD : C.FOG, C.INK);
       drawText(ctx, String(e.hp), 331, ry + 1, ready ? C.BONE : C.ASH);
       if (ready) drawText(ctx, '!', 372, ry + 1, C.BLOOD, { align: 'right' });
+      else if (e.type === 'bastion') drawIcon(ctx, 'ward', 370, ry + 1, 0.8);
       else if (!this.fog) {
         const n = Math.min(e.cd, 5);
         ctx.fillStyle = C.FOG;
@@ -1600,7 +1719,7 @@ export class GameScene {
     });
     if (pieces.length > maxRows) drawText(ctx, `+${pieces.length - maxRows} MORE`, 282, ry, C.ASH);
     if (!pieces.length) drawText(ctx, 'NONE REMAIN', 282, ry, C.ASH);
-    if (run.burdens.length) {
+    if (run.burdens.length && !this.guide) {
       const by = 150;
       drawText(ctx, 'BURDENS', 282, by, C.BLOOD);
       divider(ctx, 282, by + 8, 98, C.BLOOD_DARK);
@@ -1669,7 +1788,8 @@ export class GameScene {
     if (ghost) lines.push(['ARRIVES NEXT TURN', C.BLOOD]);
     else {
       lines.push([`HP ${shown.hp}/${shown.maxHp}`, C.FOG]);
-      if (shown.cd === 1) lines.push(['ACTS NEXT TURN', C.BLOOD]);
+      if (shown.type === 'bastion') lines.push(['NEVER ACTS', C.FOG]);
+      else if (shown.cd === 1) lines.push(['ACTS NEXT TURN', C.BLOOD]);
       else lines.push([this.fog ? 'ACTS IN ?' : `ACTS IN ${shown.cd}`, C.FOG]);
     }
     for (const l of wrapText(def.desc || '', 112)) lines.push([l, C.ASH]);

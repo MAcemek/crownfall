@@ -64,7 +64,10 @@ test('v1 pact and sanctuary saves can be answered; reroll is simply unavailable'
   const pact = deserializeRun(V1.pact);
   assert.equal(pact.phase, 'pact');
   assert.equal(canAct(pact, { type: 'reroll' }), false);
-  const next = step(pact, { type: 'choosePact', index: 1 });
+  const xr = step(pact, { type: 'choosePact', index: 1 });
+  assert.equal(xr.run.phase, 'crossroads', 'a v1 floor-2 pact now leads to a crossroads event');
+  assert.equal(xr.run.crossroads.options.at(-1).enabled, true);
+  const next = step(xr.run, { type: 'crossroads', choice: xr.run.crossroads.options.length - 1 });
   assert.equal(next.run.phase, 'floor');
   assert.equal(next.run.floor, pact.floor + 1);
   assert.ok(next.events.some((e) => e.t === 'newFloor'));

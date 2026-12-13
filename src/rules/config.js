@@ -17,11 +17,13 @@ const DEFAULTS = {
     queen: { hp: 5, cdMax: 3, value: 9 },
     king: { hp: 6, cdMax: 4, value: 0 },
     regent: { hp: 30, cdMax: 3, value: 0 },
+    warden: { hp: 70, cdMax: 2, value: 0 },
+    bastion: { hp: 6, cdMax: 0, value: 2 },
   },
   floors: {
-    budgets: [8, 10, 15, 18, 22, 25, 33, 38, 45, 56, 64, 68],
+    budgets: [8, 10, 17, 21, 27, 32, 41, 48, 56, 64, 70, 74],
     bossFloor: 13,
-    maxPieces: 16, // incl. the king; budget beyond this is spent promoting pieces
+    maxPieces: 17, // incl. the king; budget beyond this is spent promoting pieces
     sanctuaryFloors: [4, 8],
     bishopRookFrom: 4,
     queenFrom: 7,
@@ -51,7 +53,16 @@ const DEFAULTS = {
     ],
     regentHp: 40, regentReach: 4, phase2Hp: 15, phase3Hp: 6, phase3CdMax: 2,
     firstSummonIn: 4, summonEvery: 3, summonRetry: 1, hazardDamage: 1,
+    // THE GILDED WARDEN (SPEC 21)
+    wardenLayout: [
+      ['warden', 4, 0], ['bastion', 1, 1], ['bastion', 6, 1],
+      ['pawn', 2, 2], ['pawn', 4, 2], ['pawn', 6, 2], ['bishop', 2, 0], ['bishop', 5, 0],
+    ],
+    wardenHp: 70, wardenReach: 3, wardenPhase2Hp: 52, wardenPhase3Hp: 22, wardenPhase3CdMax: 1,
+    wardenPhase3Steps: 2, shieldCap: 1, wallEvery: 2, wallSize: 3, wallRow: 2, wallRetry: 2,
   },
+  daily: { keep: 30 },
+  crossroads: { floors: [2, 6, 10], healCost: 1, emberWell: 2 },
   score: {
     floor: 100, killPerValue: 10, boss: 1000, victory: 2000, parTurns: 20,
     perTurnUnderPar: 5, perDamage: 25, perAscension: 0.25,

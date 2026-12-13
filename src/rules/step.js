@@ -4,10 +4,10 @@ import { key, cheb, occupancy, KING_OFFSETS, KNIGHT_OFFSETS, ORTHOS } from './bo
 import { attackTiles, cdMaxFor, maxHpFor } from './pieces.js';
 import { chooseMove } from './ai.js';
 import { computeBurst } from './burst.js';
-import { deriveStats, makePactOffer, makeSanctuaryOffer, BOONS, BURDENS } from './pacts.js';
+import { deriveStats, makePactOffer, makeSanctuaryOffer, makeCrossroads, applyCrossroads, BOONS, BURDENS } from './pacts.js';
 import { CONFIG } from './config.js';
 import { generateFloor, reinforceInterval, reinforceType } from './floors.js';
-import { rngInt } from './rng.js';
+import { rngInt, rngShuffle } from './rng.js';
 
 // ---------------------------------------------------------------- legality
 /** @param {any} run @returns {import('../types.js').LegalMove[]} */
@@ -57,6 +57,10 @@ export function validateAction(run, action) {
       case 'choosePact':
         return run.phase === 'pact' && Array.isArray(run.offer) && Number.isInteger(action.index) &&
           action.index >= 0 && action.index < run.offer.length;
+      case 'crossroads':
+        return run.phase === 'crossroads' && !!run.crossroads && Array.isArray(run.crossroads.options) &&
+          Number.isInteger(action.choice) && action.choice >= 0 && action.choice < run.crossroads.options.length &&
+          !!run.crossroads.options[action.choice].enabled;
       case 'sanctuary':
         if (run.phase !== 'sanctuary' || !run.offer || !Array.isArray(run.offer.boons)) return false;
         if (action.choice === 'heal') return true;
@@ -101,6 +105,21 @@ function healPlayer(r, amount, events) {
   return got;
 }
 
+// Gilded Warden shield (SPEC 21): while a bastion stood at the start of the player's action, the warden takes at
+// most CONFIG.boss.shieldCap damage from that action in total. Set by playerTurn, cleared when it ends.
+/** @type {{ left: number } | null} */
+let shield = null;
+
+function applyShield(piece, amount, events) {
+  if (!shield || piece.type !== 'warden') return amount;
+  const allowed = Math.min(amount, shield.left);
+  if (allowed < amount) events.push({ t: 'shielded', id: piece.id });
+  shield.left -= allowed;
+  return allowed;
+}
+
+const shieldUp = (r) => r.board.pieces.some((p) => p.type === 'bastion') && r.board.pieces.some((p) => p.type === 'warden');
+
 function removePiece(r, piece) {
   const i = r.board.pieces.indexOf(piece);
   if (i >= 0) r.board.pieces.splice(i, 1);
@@ -122,6 +141,7 @@ function registerKill(r, piece, events, cause) {
     let best = null;
     let bd = Infinity;
     for (const o of r.board.pieces.slice().sort((a, b) => a.id - b.id)) {
+      if (o.type === 'bastion') continue; // statues have no cooldown to hasten
       const d = cheb(o, piece);
       if (d < bd) { bd = d; best = o; }
     }
@@ -144,7 +164,8 @@ function killPiece(r, piece, events, cause) {
       .sort((a, b) => a.id - b.id);
     for (const n of near) {
       touched.add(n.id);
-      const vd = BOONS.volatile_dead.values.damage;
+      const vd = applyShield(n, BOONS.volatile_dead.values.damage, events);
+      if (vd <= 0) continue;
       n.hp -= vd;
       events.push({ t: 'damage', id: n.id, amount: vd, hp: Math.max(0, n.hp) });
       if (n.hp <= 0) {
@@ -156,6 +177,8 @@ function killPiece(r, piece, events, cause) {
 }
 
 function damagePiece(r, piece, amount, events, cause) {
+  amount = applyShield(piece, amount, events);
+  if (amount <= 0) return false;
   piece.hp -= amount;
   events.push({ t: 'damage', id: piece.id, amount, hp: Math.max(0, piece.hp) });
   if (piece.hp <= 0) {
@@ -165,7 +188,8 @@ function damagePiece(r, piece, amount, events, cause) {
   return false;
 }
 
-const bossAlive = (r) => r.board.pieces.some((p) => p.type === 'king' || p.type === 'regent');
+const isBoss = (p) => p.type === 'king' || p.type === 'regent' || p.type === 'warden';
+const bossAlive = (r) => r.board.pieces.some(isBoss);
 
 // ---------------------------------------------------------------- floor flow
 function clearFloor(r, events) {
@@ -173,12 +197,13 @@ function clearFloor(r, events) {
   r.board.pieces = [];
   r.board.hazards = [];
   r.board.incoming = null;
+  r.board.incomingMore = [];
   r.stats.floorsCleared++;
   (r.stats.floorTurns || (r.stats.floorTurns = [])).push(r.board.turn + 1);
   const st = deriveStats(r);
   healPlayer(r, CONFIG.floors.clearHeal + (st.salvage ? BOONS.salvage.values.heal : 0), events);
   r.rerolls = 0;
-  if (r.floor >= CONFIG.floors.bossFloor) {
+  if (r.floor >= CONFIG.floors.bossFloor || r.mode === 'tutorial') {
     r.phase = 'won';
     r.offer = null;
     events.push({ t: 'victory' });
@@ -227,7 +252,8 @@ function doMove(r, a, events) {
   p.movedLastTurn = true;
   if (target) {
     let dmg = st.strikeDmg;
-    if (st.regicide && (target.type === 'king' || target.type === 'regent')) dmg *= BOONS.regicide.values.mult;
+    if (st.regicide && isBoss(target)) dmg *= BOONS.regicide.values.mult;
+    if (st.executioner && target.hp * 2 <= target.maxHp) dmg += st.executioner;
     events.push({ t: 'strike', id: target.id, from, to, dmg });
     const killed = damagePiece(r, target, dmg, events, 'strike');
     if (killed) {
@@ -257,17 +283,22 @@ function doBurst(r, a, events) {
     rays: res.rays.map((ray) => ({ pts: ray.pts, hits: ray.hits.slice() })),
   });
   events.push({ t: 'ember', embers: p.embers });
+  const killsBefore = r.stats.kills;
   for (const id of res.hitIds) {
     const piece = r.board.pieces.find((q) => q.id === id);
     if (!piece) continue; // already removed by a volatile chain
     if (res.armored.includes(id)) events.push({ t: 'armor', id });
+    if (res.shielded.includes(id)) events.push({ t: 'shielded', id });
     const dmg = res.damage[id] || 0;
     if (dmg > 0) damagePiece(r, piece, dmg, events, 'burst');
+  }
+  if (st.emberTithe && r.stats.kills > killsBefore && gainEmbers(r, st.emberTithe, st) > 0) {
+    events.push({ t: 'ember', embers: p.embers });
   }
   if (st.searing) {
     for (const id of res.hitIds) {
       const piece = r.board.pieces.find((q) => q.id === id);
-      if (!piece) continue;
+      if (!piece || piece.type === 'bastion') continue;
       piece.cd = Math.min(piece.cdMax + 1, piece.cd + BOONS.searing.values.delay);
       events.push({ t: 'stun', id, cd: piece.cd });
     }
@@ -283,8 +314,15 @@ function doKindle(r, events) {
   p.movedLastTurn = false;
   r.stats.kindles++;
   events.push({ t: 'kindle', amount: p.embers - before, embers: p.embers, ward: p.ward });
+  if (st.cinderRing) {
+    const near = r.board.pieces.filter((q) => cheb(q, p) === 1).sort((a, b) => a.id - b.id);
+    for (const q of near) {
+      if (r.board.pieces.includes(q)) damagePiece(r, q, st.cinderRing, events, 'kindle');
+    }
+  }
   if (st.hourglass) {
     for (const q of r.board.pieces.slice().sort((a, b) => a.id - b.id)) {
+      if (q.type === 'bastion') continue;
       const cd = Math.min(q.cdMax + 1, q.cd + BOONS.hourglass.values.delay);
       if (cd !== q.cd) {
         q.cd = cd;
@@ -368,7 +406,44 @@ function emptyTiles(r, rows) {
   return out;
 }
 
+// The Gilded Warden (SPEC 21): phase 2 raises pawn walls on row 2 (telegraphed via board.incoming, extra tiles in
+// board.incomingMore), phase 3 hastens it. Its AI lives in ai.js.
+function wardenLogic(r, events) {
+  const b = r.board;
+  const w = b.pieces.find((p) => p.type === 'warden');
+  if (!w) return;
+  const B = CONFIG.boss;
+  if (b.bossPhase < 2 && w.hp <= B.wardenPhase2Hp) {
+    b.bossPhase = 2;
+    b.summonIn = B.wallEvery;
+    events.push({ t: 'bossPhase', phase: 2 });
+  }
+  if (b.bossPhase < 3 && w.hp <= B.wardenPhase3Hp) {
+    b.bossPhase = 3;
+    w.cdMax = B.wardenPhase3CdMax;
+    w.cd = Math.min(w.cd, B.wardenPhase3CdMax);
+    events.push({ t: 'bossPhase', phase: 3 });
+  }
+  if (b.bossPhase < 2) return;
+  b.summonIn -= 1;
+  if (b.summonIn === 1) {
+    const tiles = rngShuffle(r, emptyTiles(r, [B.wallRow])).slice(0, B.wallSize);
+    if (!tiles.length) { b.summonIn = B.wallRetry; return; }
+    b.incoming = { x: tiles[0][0], y: tiles[0][1], type: 'pawn' };
+    b.incomingMore = tiles.slice(1).map(([x, y]) => ({ x, y, type: 'pawn' }));
+    for (const t of [b.incoming, ...b.incomingMore]) events.push({ t: 'incoming', x: t.x, y: t.y, type: t.type });
+  } else if (b.summonIn <= 0) {
+    const planned = b.incoming ? [b.incoming, ...(b.incomingMore || [])] : [];
+    b.incoming = null;
+    b.incomingMore = [];
+    const free = new Set(emptyTiles(r, [B.wallRow]).map(([x, y]) => key(x, y)));
+    for (const t of planned) if (free.has(key(t.x, t.y))) spawnAt(r, t.x, t.y, events, t.type);
+    b.summonIn = B.wallEvery;
+  }
+}
+
 function bossLogic(r, events) {
+  if (r.board.pieces.some((p) => p.type === 'warden')) { wardenLogic(r, events); return; }
   const b = r.board;
   const regent = b.pieces.find((p) => p.type === 'regent');
   if (!regent) return;
@@ -445,6 +520,7 @@ function enemyPhase(r, events) {
   }
   // f. cooldowns
   for (const p of b.pieces) {
+    if (p.type === 'bastion') continue; // statues: cd stays 0
     if (readyIds.has(p.id)) p.cd = p.cdMax;
     else p.cd = Math.max(1, p.cd - 1);
   }
@@ -480,9 +556,14 @@ function tickSpring(r, events) {
 }
 
 function playerTurn(r, action, events) {
-  if (action.type === 'move') doMove(r, action, events);
-  else if (action.type === 'burst') doBurst(r, action, events);
-  else doKindle(r, events);
+  shield = shieldUp(r) ? { left: CONFIG.boss.shieldCap } : null;
+  try {
+    if (action.type === 'move') doMove(r, action, events);
+    else if (action.type === 'burst') doBurst(r, action, events);
+    else doKindle(r, events);
+  } finally {
+    shield = null;
+  }
   if (!bossAlive(r)) {
     clearFloor(r, events);
     return;
@@ -509,8 +590,25 @@ export function step(run, action) {
       const o = /** @type {import('../types.js').PactEntry[]} */ (r.offer)[action.index];
       r.boons.push(o.boon);
       r.burdens.push(o.burden);
+      const xr = r.mode !== 'tutorial' && CONFIG.crossroads.floors.includes(r.floor) ? makeCrossroads(r) : null;
+      if (xr) {
+        // the pact was taken: stay between floors for the crossroads event (SPEC 20)
+        if (o.boon === 'iron_crown') healPlayer(r, BOONS.iron_crown.values.heal, events);
+        r.offer = null;
+        r.rerolls = 0;
+        r.crossroads = xr;
+        r.phase = 'crossroads';
+      } else {
+        advanceFloor(r, events);
+        if (o.boon === 'iron_crown') healPlayer(r, BOONS.iron_crown.values.heal, events);
+      }
+    } else if (action.type === 'crossroads') {
+      const res = applyCrossroads(r, action.choice);
+      events.push({ t: 'crossroads', id: res.id, choice: action.choice, text: res.text, gained: res.gained, lost: res.lost, hp: r.player.hp });
+      r.crossroads = null;
       advanceFloor(r, events);
-      if (o.boon === 'iron_crown') healPlayer(r, BOONS.iron_crown.values.heal, events);
+      if (res.ward) r.player.ward = true;
+      if (res.embers) r.player.embers += res.embers;
     } else if (action.type === 'sanctuary') {
       if (action.choice === 'heal') {
         const st = deriveStats(r);
@@ -537,7 +635,7 @@ export function debugKillKing(run) {
   const r = structuredClone(run);
   /** @type {import('../types.js').GameEvent[]} */
   const events = [];
-  const target = r.board.pieces.find((p) => p.type === 'king' || p.type === 'regent');
+  const target = r.board.pieces.find(isBoss);
   if (!target) return { run, events: [] };
   target.hp = 0;
   events.push({ t: 'damage', id: target.id, amount: target.maxHp, hp: 0 });

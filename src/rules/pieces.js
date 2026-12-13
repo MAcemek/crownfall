@@ -15,6 +15,8 @@ const DESCS = {
   queen: ['QUEEN', 'STRIKES IN ALL EIGHT DIRECTIONS'],
   king: ['KING', 'FLEES THE CROWN. KILL TO WIN'],
   regent: ['HOLLOW REGENT', 'QUEEN REACH 4, SUMMONS, LIGHTNING'],
+  warden: ['GILDED WARDEN', 'ROOK REACH 3, BASTIONS SHIELD IT'],
+  bastion: ['BASTION', 'SHIELDS THE WARDEN'],
 };
 
 /** Piece table. hp / cdMax / value are live views of CONFIG.pieces. */
@@ -35,6 +37,7 @@ export function cdMaxFor(type, burdens = []) {
   let c = PIECES[type].cdMax;
   if (type === 'knight' && burdens.includes('swift_knights')) c = Math.max(1, c - BURDENS.swift_knights.values.cd);
   if (type === 'pawn' && burdens.includes('zealous_pawns')) c = BURDENS.zealous_pawns.values.cd;
+  if (type === 'king' && burdens.includes('watchful_king')) c = Math.max(1, c - BURDENS.watchful_king.values.cd);
   return c;
 }
 
@@ -42,6 +45,7 @@ export function maxHpFor(type, burdens = []) {
   let h = PIECES[type].hp;
   if (burdens.includes('rally')) h += BURDENS.rally.values.hp;
   if (type === 'king' && burdens.includes('fortified_king')) h += BURDENS.fortified_king.values.hp;
+  if (type === 'pawn' && burdens.includes('iron_pawns')) h += BURDENS.iron_pawns.values.hp;
   return h;
 }
 
@@ -70,6 +74,11 @@ export function attackTiles(pieces, piece) {
       for (const [dx, dy] of ORTHOS) out.push(...rayTiles(occ, x, y, dx, dy, 8));
       break;
     }
+    case 'warden': {
+      const occ = occupancy(pieces, piece.id);
+      for (const [dx, dy] of ORTHOS) out.push(...rayTiles(occ, x, y, dx, dy, CONFIG.boss.wardenReach));
+      break;
+    }
     case 'queen':
     case 'regent': {
       const occ = occupancy(pieces, piece.id);
@@ -91,6 +100,11 @@ export function moveTiles(pieces, piece, player) {
   if (piece.type === 'pawn') {
     const t = { x: piece.x, y: piece.y + 1 };
     return ok(t) ? [t] : [];
+  }
+  if (piece.type === 'bastion') return [];
+  if (piece.type === 'warden') {
+    // moves like a king (one step); the phase-3 double step lives in the AI
+    return KING_OFFSETS.map(([dx, dy]) => ({ x: piece.x + dx, y: piece.y + dy })).filter(ok);
   }
   return attackTiles(pieces, piece).filter(ok);
 }

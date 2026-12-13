@@ -1,7 +1,7 @@
 # CROWNFALL
 
 A small turn-based chess roguelike. You are a lone White King with a handful of embers;
-the black court wants you dead. Survive 13 floors (12 courts, then the Hollow Regent) and topple the Regent.
+the black court wants you dead. Survive 13 floors (12 courts, then a boss) and topple the boss: the Hollow Regent, or, once you have won a run, sometimes the Gilded Warden.
 
 ## Play locally
 
@@ -12,6 +12,19 @@ python -m http.server 5173
 ```
 
 then open http://localhost:5173.
+
+## Modes and content (v3)
+
+- **Daily challenge**: one seed per local calendar day (`YYYY-MM-DD`), the same for everyone, with a fixed starting
+  boon and burden and no meta unlocks. Only the first daily of the day is recorded (RECORDS > DAILY CHALLENGES; it never
+  enters the high scores). Later runs that day read `DAILY - PRACTICE` and are not recorded. A daily can be continued
+  from the saved run like any other.
+- **Tutorial**: a guided mini-floor (six prompts that advance on what you actually do: move, strike, read the red tiles,
+  burst, kindle, slay the king). The very first PLAY offers it once. It is always practice and never touches your save or records.
+- **Crossroads**: after the pact on floors 2, 6 and 10 you meet a strange event (Ash Shrine, Sealed Coffer, Penitent Hermit,
+  Still Pool, The Wager, Ember Well) with a choice; the last option is always free. Each event appears once per run.
+- **Second boss**: the Gilded Warden guards floor 13 on some runs. While a Bastion stands it takes at most 1 damage per
+  action (you will hear a clang), so break the Bastions first.
 
 ## Tests
 

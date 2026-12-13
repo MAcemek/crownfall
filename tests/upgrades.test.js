@@ -42,7 +42,7 @@ test('every boon/burden carries v2 metadata and clean text', () => {
   for (const o of Object.values(BURDENS)) assert.equal(o.rarity, 'common');
   for (const p of Object.values(PIECES)) assert.ok(!banned.test(p.desc));
   for (const r of ['common', 'rare', 'legendary']) assert.ok(Object.values(BOONS).some((b) => b.rarity === r), r);
-  assert.equal(Object.keys(BOONS).length, 27);
+  assert.equal(Object.keys(BOONS).length, 31);
 });
 
 test('deriveStats reflects every boon (table-driven)', () => {
@@ -55,7 +55,8 @@ test('deriveStats reflects every boon (table-driven)', () => {
     ['salvage', 'salvage', true], ['knights_gait', 'knightsGait', true], ['volatile_dead', 'volatileDead', true],
     ['regicide', 'regicide', true], ['hourglass', 'hourglass', true], ['ember_core', 'emberCore', 1], ['ember_spring', 'emberSpring', 4],
     ['brazier', 'brazier', 1], ['royal_stride', 'royalStride', true], ['omen', 'omen', true], ['tribute', 'tribute', 1],
-    ['second_thoughts', 'secondThoughts', 1],
+    ['second_thoughts', 'secondThoughts', 1], ['ember_tithe', 'emberTithe', 1], ['cinder_ring', 'cinderRing', 1],
+    ['last_stand', 'lastStand', 2], ['executioner', 'executioner', 1],
   ];
   for (const [id, key, want] of rows) {
     assert.notDeepEqual(base[key], want, `${id} base`);
@@ -69,7 +70,7 @@ test('deriveStats reflects every boon (table-driven)', () => {
   // every effect amount lives in `values`
   assert.equal(BOONS.wider_flare.values.shards, 2);
   assert.equal(BOONS.ember_spring.values.every, 4);
-  assert.equal(Object.values(BOONS).filter((b) => b.stack >= 1).length, 27);
+  assert.equal(Object.values(BOONS).filter((b) => b.stack >= 1).length, 31);
 });
 
 test('ember_core: first shard on each piece deals +1; plated ignores the shard before the bonus', () => {
@@ -243,7 +244,7 @@ test('rarity weighting: slot-0 rarity frequency follows CONFIG.rarityWeights', (
   }
   // a fresh pool without unlocks still works and offers distinct boons
   const base = newRun({ seed: 3 });
-  assert.equal(basePool().length, 23);
+  assert.equal(basePool().length, 27);
   const offer = makePactOffer(base);
   assert.equal(new Set(offer.map((o) => o.boon)).size, 3);
   try {

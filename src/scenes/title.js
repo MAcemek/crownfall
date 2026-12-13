@@ -2,10 +2,10 @@
 import * as R from '../rules/index.js';
 import { C, W, makeCanvas, ctx2d } from '../gfx/palette.js';
 import { drawText, measure } from '../gfx/font.js';
-import { drawBackground, drawVignette, Motes, Menu } from '../gfx/draw.js';
+import { drawBackground, drawVignette, Motes, Menu, panel, dim } from '../gfx/draw.js';
 import { Particles } from '../gfx/particles.js';
 import { loadRun, hasSavedRun, clearRun } from '../core/save.js';
-import { finishRun, isPractice } from '../core/compat.js';
+import { finishRun, isPractice, localDate, dailyPlayed, newDailyRun, newTutorialRun } from '../core/compat.js';
 
 function crownCanvas() {
   const cv = makeCanvas(24, 14);
@@ -52,15 +52,70 @@ export function createTitle(app) {
     return Math.floor(Math.random() * 4294967296) >>> 0;
   }
 
+  // confirm prompt before a new/daily run replaces a saved one: { sel: 0 YES | 1 NO, go }
+  let confirm = null;
+  function ask(go) {
+    if (!hasSavedRun()) return go();
+    confirm = { sel: 1, go };
+    app.audio.sfx('uiMove');
+  }
   function startNew() {
-    // starting over an existing save abandons it: it counts as a death (meta + score)
-    const old = loadRun();
-    if (old) finishRun(app, { ...old, phase: 'dead' }, clearRun, { practice: isPractice(params) });
+    ask(doNew);
+  }
+  function doNew() {
+    abandonSaved();
     const seed = newSeed();
     const base = { seed, ascension: Math.min(asc, app.meta.maxAscension || 0), unlocked: app.meta.unlocked || [] };
     const fp = parseInt(params.get('floor'), 10);
     const run = fp > 1 ? R.newRunAtFloor({ ...base, floor: fp }) : R.newRun(base);
     app.setRoot(app.make.game(app, { run }));
+  }
+
+  function abandonSaved() {
+    // starting over an existing save abandons it: it counts as a death (meta + score)
+    const old = loadRun();
+    if (old) finishRun(app, { ...old, phase: 'dead' }, clearRun, { practice: isPractice(params), dailyDate: old.dailyDate });
+  }
+
+  const today = () => localDate();
+  const dailyIsPractice = () => dailyPlayed(app.meta, today());
+
+  function startDaily() {
+    const run = newDailyRun(today(), app.meta.unlocked || []);
+    if (!run) {
+      app.audio.sfx('deny');
+      return;
+    }
+    ask(() => {
+      abandonSaved();
+      app.setRoot(app.make.game(app, { run }));
+    });
+  }
+
+  function startTutorial() {
+    const run = newTutorialRun();
+    if (!run) {
+      app.audio.sfx('deny');
+      return;
+    }
+    app.setRoot(app.make.game(app, { run })); // never touches the saved run
+  }
+
+  // first launch: PLAY asks once whether to play the tutorial
+  let prompt = null; // { sel: 0 YES | 1 NO }
+  const devFlags = () => params.get('seed') !== null || params.get('debug') === '1' || parseInt(params.get('floor'), 10) > 1;
+  function maybePrompt() {
+    if (saved || devFlags() || app.settings.tutorialSeen || (app.meta.runs || 0) > 0 || !newTutorialRun()) return false;
+    prompt = { sel: 0 };
+    app.audio.sfx('uiMove');
+    return true;
+  }
+  function answer(yes) {
+    prompt = null;
+    app.settings.tutorialSeen = true;
+    app.applySettings();
+    if (yes) startTutorial();
+    else startNew();
   }
 
   function cont() {
@@ -80,7 +135,7 @@ export function createTitle(app) {
 
   const menu = new Menu(
     [
-      { label: () => (saved ? 'PLAY - CONTINUE' : 'PLAY'), onSelect: () => (saved ? cont() : startNew()) },
+      { label: () => (saved ? 'PLAY - CONTINUE' : 'PLAY'), onSelect: () => (saved ? cont() : maybePrompt() || startNew()) },
       { label: 'NEW RUN', hidden: () => !saved, onSelect: startNew },
       {
         label: () => `ASCENSION < ${asc} >`,
@@ -89,6 +144,8 @@ export function createTitle(app) {
         onLeft: () => cycle(-1),
         onRight: () => cycle(1),
       },
+      { label: () => `${dailyIsPractice() ? 'DAILY - PRACTICE' : 'DAILY CHALLENGE'} ${today()}`, onSelect: startDaily },
+      { label: 'TUTORIAL', onSelect: startTutorial },
       { label: 'HOW TO PLAY', onSelect: () => app.push(app.make.howto(app)) },
       { label: 'CODEX', onSelect: () => app.push(app.make.codex(app)) },
       {
@@ -104,10 +161,12 @@ export function createTitle(app) {
       { label: 'SETTINGS', onSelect: () => app.push(app.make.settings(app)) },
       { label: 'QUIT', onSelect: () => app.setRoot(app.make.quit(app)) },
     ],
-    { x: 192, y: 110, gap: 12, w: 150, sfx: (n) => app.audio.sfx(n) }
+    { x: 192, y: 110, gap: 12, w: 176, sfx: (n) => app.audio.sfx(n) }
   );
   if (saved) menu.sel = 0;
   else menu.sel = 0;
+
+  const promptRect = (i) => ({ x: 112 + i * 84, y: 120, w: 72, h: 14 });
 
   // crown animation (16 s cycle)
   function crownState() {
@@ -152,7 +211,10 @@ export function createTitle(app) {
       time += dt;
       motes.update(dt);
       fx.update(dt);
-      menu.update(dt, app.input.mouse);
+      // up to ten entries (save + ascension + install): tighten the spacing so the list never reaches the footer
+      const n = menu.list().length;
+      menu.gap = n <= 7 ? 12 : n === 8 ? 11 : n === 9 ? 10 : 9;
+      if (!prompt && !confirm) menu.update(dt, app.input.mouse);
       const s = crownState();
       if (s.t >= 10.05 && s.t < 10.2 && !impacted) {
         impacted = true;
@@ -207,12 +269,88 @@ export function createTitle(app) {
       const m = app.meta;
       drawText(ctx, `RUNS ${m.runs}  WINS ${m.wins}  BEST FLOOR ${m.bestFloor}`, 4, 206, C.ASH);
       const seedP = params.get('seed');
-      drawText(ctx, seedP !== null ? `SEED ${seedP}` : 'V2.0', W - 4, 206, C.ASH, { align: 'right' });
+      drawText(ctx, seedP !== null ? `SEED ${seedP}` : 'V3.0', W - 4, 206, C.ASH, { align: 'right' });
+      if (confirm) {
+        dim(ctx, 0.82);
+        panel(ctx, 68, 78, 248, 62);
+        drawText(ctx, 'ABANDON SAVED RUN?', 192, 88, C.BONE, { align: 'center', scale: 2, shadow: true });
+        drawText(ctx, 'IT WILL COUNT AS A DEATH', 192, 106, C.ASH, { align: 'center' });
+        ['YES', 'NO'].forEach((l, i) => {
+          const r = promptRect(i);
+          const on = confirm.sel === i;
+          panel(ctx, r.x, r.y, r.w, r.h, { fill: on ? C.DEEP : C.SHADOW, border: on ? C.EMBER : C.ASH, shadow: false });
+          drawText(ctx, l, r.x + r.w / 2, r.y + 4, on ? C.EMBER : C.BONE, { align: 'center' });
+        });
+      } else if (prompt) {
+        dim(ctx, 0.82);
+        panel(ctx, 68, 78, 248, 62);
+        drawText(ctx, 'PLAY THE TUTORIAL?', 192, 88, C.BONE, { align: 'center', scale: 2, shadow: true });
+        drawText(ctx, 'A SHORT GUIDED FIRST FLOOR', 192, 106, C.ASH, { align: 'center' });
+        ['YES', 'NO'].forEach((l, i) => {
+          const r = promptRect(i);
+          const on = prompt.sel === i;
+          panel(ctx, r.x, r.y, r.w, r.h, { fill: on ? C.DEEP : C.SHADOW, border: on ? C.EMBER : C.ASH, shadow: false });
+          drawText(ctx, l, r.x + r.w / 2, r.y + 4, on ? C.EMBER : C.BONE, { align: 'center' });
+        });
+      }
     },
     key(e) {
+      if (confirm) {
+        const c = e.code;
+        const yes = () => {
+          const go = confirm.go;
+          confirm = null;
+          go();
+        };
+        if (c === 'ArrowLeft' || c === 'KeyA' || c === 'ArrowRight' || c === 'KeyD' || c === 'Tab') {
+          confirm.sel = 1 - confirm.sel;
+          app.audio.sfx('uiMove');
+        } else if (c === 'KeyY') yes();
+        else if (c === 'KeyN' || c === 'Escape') confirm = null;
+        else if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') {
+          if (confirm.sel === 0) yes();
+          else confirm = null;
+        }
+        return;
+      }
+      if (prompt) {
+        const c = e.code;
+        if (c === 'ArrowLeft' || c === 'KeyA' || c === 'ArrowRight' || c === 'KeyD' || c === 'Tab') {
+          prompt.sel = 1 - prompt.sel;
+          app.audio.sfx('uiMove');
+        } else if (c === 'KeyY') answer(true);
+        else if (c === 'KeyN') answer(false);
+        else if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') answer(prompt.sel === 0);
+        else if (c === 'Escape') prompt = null;
+        return;
+      }
       menu.key(e);
     },
     pointer(x, y, b) {
+      if (confirm) {
+        if (b !== 0) return;
+        for (let i = 0; i < 2; i++) {
+          const r = promptRect(i);
+          if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+            app.audio.sfx('uiSelect');
+            const go = confirm.go;
+            confirm = null;
+            if (i === 0) go();
+          }
+        }
+        return;
+      }
+      if (prompt) {
+        if (b !== 0) return;
+        for (let i = 0; i < 2; i++) {
+          const r = promptRect(i);
+          if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+            app.audio.sfx('uiSelect');
+            answer(i === 0);
+          }
+        }
+        return;
+      }
       menu.click(x, y, b);
     },
   };

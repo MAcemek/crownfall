@@ -77,6 +77,50 @@ const DEFS = {
       '.#....#...#.', '............',
     ],
   },
+  // v3: the Gilded Warden (boss) - gold-trimmed plate, glowing visor, plume. Letters g/G are gold, e ember.
+  warden: {
+    w: 24, h: 28, shade: ENEMY_SHADE,
+    half: [
+      '............',
+      '...........g',
+      '..........gg',
+      '.........ggG',
+      '.......#####',
+      '......######',
+      '.....#######',
+      '.....#iiiiii',
+      '.....#iieeei',
+      '.....#iiiiii',
+      '.....#######',
+      '......ggGGGG',
+      '..gggggggggg',
+      '.gggGggggggg',
+      '.gGGggg#####',
+      '.gGGgg######',
+      '..gGg#######',
+      '...g########',
+      '...#########',
+      '...#ggggggGG',
+      '...#########',
+      '..##########',
+      '..##########',
+      '.###########',
+      '.###########',
+      '.###########',
+      '.####.######',
+      '.###..#.####',
+    ],
+  },
+  // v3: the Bastion - squat gold-banded bulwark that shields the Warden.
+  bastion: {
+    w: 16, h: 20, shade: ENEMY_SHADE,
+    half: [
+      '........', '........', '........', '.gg..ggg', '.##..###', '.#######',
+      'gGGGGGGG', '.#######', '.#######', '.#####ii', '.#####ii', '.#######',
+      '.#######', 'gGGGGGGG', '.#######', '.#######', '.#######', 'gg######',
+      '########', '########',
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- build
@@ -398,54 +442,69 @@ export function drawCrownSprite(ctx, cx, cy, rot = 0, alpha = 1) {
   ctx.restore();
 }
 
-// Hand-drawn regent portraits (crown + hollow face) used wherever a half-scale sprite would be unreadable.
-// 16x14 for the end screen and 12x10 for roster rows; both include a 1px margin for the baked outline.
-const REGENT_MINI_LARGE = bake([
-  '................',
-  '.......ww.......',
-  '..w....bb....w..',
-  '..b..w.bb.w..b..',
-  '..bb.bbbbbb.bb..',
-  '..bbbbbbbbbbbb..',
-  '..ffffffffffff..',
-  '...fiiiiiiiif...',
-  '...firriirrif...',
-  '...firriirrif...',
-  '...fiiiiiiiif...',
-  '....fiiaaiif....',
-  '.....ffffff.....',
-  '................',
-], 16, 14);
-const REGENT_MINI_SMALL = bake([
-  '............',
-  '..w..ww..w..',
-  '..b..bb..b..',
-  '..bbbbbbbb..',
-  '..ffffffff..',
-  '..firiirif..',
-  '..fiiiiiif..',
-  '...fiaaif...',
-  '....ffff....',
-  '............',
-], 12, 10);
+// Roster / end-screen minis (v3): every piece has a dedicated, hand-pixelled 8x8 silhouette (no half-scale sprites).
+// b BONE  f FOG  w WHITE  g GOLD  G GOLD_DARK  a ASH. Bosses keep larger portraits (12x10 roster, 16x14 end screen).
+const MINI8_DEFS = {
+  pawn: ['..bbbb..', '..bwbb..', '...bb...', '..bbbb..', '...bb...', '..bbbf..', '.bbbbff.', '.bbbbff.'],
+  knight: ['.bb.bb..', '.bbbbbb.', 'bwbbbbb.', 'bbbbbb..', '.bbbb...', '..bbbb..', '.bbbbbf.', 'bbbbbbff'],
+  bishop: ['...bb...', '..bbwb..', '.bbbwbb.', '.bbwbbf.', '..bbbf..', '...bf...', '.bbbbff.', '.bbbbff.'],
+  rook: ['bb.bb.bb', 'bbbbbbbf', '.bbbbbf.', '.bbbbbf.', '.bbbbbf.', '.bbbbbf.', 'bbbbbbff', 'bbbbbbff'],
+  queen: ['w..w..w.', 'b.bbb.bf', 'bbbbbbbf', '.bbbbbf.', '..bbbf..', '..bbbf..', '.bbbbff.', 'bbbbbbff'],
+  king: ['...bb...', '..bbbb..', '...bb...', '.bbbbbf.', '..bbbf..', '..bbbf..', '.bbbbff.', 'bbbbbbff'],
+  bastion: ['bbbbbbbb', 'bGGGGGGb', 'bGggggGb', 'bGggggGb', '.bGggGb.', '.bGggGb.', '..bGGb..', '...bb...'],
+};
+const MINI_BOSS = {
+  regent: {
+    small: ['............', '..w..ww..w..', '..b..bb..b..', '..bbbbbbbb..', '..ffffffff..', '..firiirif..', '..fiiiiiif..', '...fiaaif...', '....ffff....', '............'],
+    large: ['................', '.......ww.......', '..w....bb....w..', '..b..w.bb.w..b..', '..bb.bbbbbb.bb..', '..bbbbbbbbbbbb..', '..ffffffffffff..', '...fiiiiiiiif...', '...firriirrif...', '...firriirrif...', '...fiiiiiiiif...', '....fiiaaiif....', '.....ffffff.....', '................'],
+  },
+  warden: {
+    small: ['............', '.....gg.....', '....gGGg....', '..bbbbbbbb..', '..bbbbbbbb..', '..bGGGGGGb..', '..biiieeib..', '..bGGGGGGb..', '...bbbbbb...', '............'],
+    large: ['................', '......gggg......', '.....gGGGGg.....', '......gGGg......', '....bbbbbbbb....', '...bbwbbbbbbf...', '...bbbbbbbbbf...', '...bGGGGGGGGf...', '...biieeiieeif..', '...bGGGGGGGGf...', '...bbbbbbbbbf...', '....bffffffb....', '.....bbbbbb.....', '................'],
+  },
+};
+function flat(rows, w, h) {
+  const cv = makeCanvas(w, h);
+  const g = ctx2d(cv);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ch = rows[y][x];
+      if (ch === '.') continue;
+      g.fillStyle = COL[ch] || C.FOG;
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  return cv;
+}
+const MINI8 = {};
+for (const [t, rows] of Object.entries(MINI8_DEFS)) MINI8[t] = flat(rows, 8, 8);
+const MINI_BOSS_CV = {};
+for (const [t, d] of Object.entries(MINI_BOSS)) MINI_BOSS_CV[t] = { small: bake(d.small, 12, 10), large: bake(d.large, 16, 14) };
+const miniTint = new Map();
+function tintedMini(type, cv, color) {
+  const k = type + color;
+  let c = miniTint.get(k);
+  if (!c) {
+    c = makeCanvas(cv.width, cv.height);
+    const g = ctx2d(c);
+    g.drawImage(cv, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, cv.width, cv.height);
+    miniTint.set(k, c);
+  }
+  return c;
+}
 
-/** Half-scale roster icon, top-left at (x,y). The regent uses a dedicated portrait (opts.large for 16x14). */
+/** Roster icon, top-left at (x,y). Pieces are 8x8; the bosses (regent, warden) use a 12x10 portrait, or 16x14 with opts.large. */
 export function drawMini(ctx, type, x, y, opts = {}) {
   const pa = ctx.globalAlpha;
   ctx.globalAlpha = pa * (opts.alpha ?? 1);
-  if (type === 'regent') {
-    const cv = opts.large ? REGENT_MINI_LARGE : REGENT_MINI_SMALL;
-    ctx.drawImage(cv, x, y);
-    ctx.globalAlpha = pa;
-    return { w: cv.width, h: cv.height };
-  }
-  const s = SPR[type] || SPR.pawn;
-  const dw = Math.round(s.w * 0.5);
-  const dh = Math.round(s.h * 0.5);
-  const src = opts.tint ? tinted(s, 0, opts.tint) : s.cv[0];
-  ctx.drawImage(src, 0, 0, s.w, s.h, x, y, dw, dh);
+  const boss = MINI_BOSS_CV[type];
+  const cv = boss ? (opts.large ? boss.large : boss.small) : MINI8[type] || MINI8.pawn;
+  ctx.drawImage(!boss && opts.tint ? tintedMini(type, cv, opts.tint) : cv, Math.round(x), Math.round(y));
   ctx.globalAlpha = pa;
-  return { w: dw, h: dh };
+  return { w: cv.width, h: cv.height };
 }
 
 /** Non-outline pixel list of frame 0 for crumble effects. */

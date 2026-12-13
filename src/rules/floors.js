@@ -83,10 +83,9 @@ function makePiece(run, type, x, y) {
   const b = run.board;
   const cdMax = cdMaxFor(type, run.burdens);
   const maxHp = maxHpFor(type, run.burdens);
-  return {
-    id: b.nextId++, type, x, y, hp: maxHp, maxHp,
-    cd: CONFIG.floors.initialCdBase + rngInt(run, cdMax), cdMax, armorUsed: false,
-  };
+  // bastions are statues: they never act, so their cd stays 0 and they draw no rng
+  const cd = type === 'bastion' ? 0 : CONFIG.floors.initialCdBase + rngInt(run, cdMax);
+  return { id: b.nextId++, type, x, y, hp: maxHp, maxHp, cd, cdMax, armorUsed: false };
 }
 
 function freshBoard(run, formation) {
@@ -94,6 +93,7 @@ function freshBoard(run, formation) {
     turn: 0,
     reinforceIn: reinforceInterval(run),
     incoming: null,
+    incomingMore: [],
     nextId: 1,
     formation,
     pieces: [],
@@ -227,14 +227,26 @@ function attempt(run) {
   for (const [type, x, y] of plan) run.board.pieces.push(makePiece(run, type, x, y));
 }
 
+// Which final boss this run meets (SPEC 21). Decided once, when floor 13 is generated (a loaded save keeps its value).
+// Normal runs meet the Regent until the 'victory' unlock is owned (no rng drawn), then 50/50; daily runs always 50/50.
+function pickBoss(run) {
+  if (run.boss === 'regent' || run.boss === 'warden') return run.boss;
+  const un = run.unlocked || [];
+  const open = run.mode === 'daily' || un.includes('victory');
+  run.boss = open && rngInt(run, 2) === 1 ? 'warden' : 'regent';
+  return run.boss;
+}
+
 function bossFloor(run) {
-  run.board = freshBoard(run, 'THE HOLLOW REGENT');
+  const warden = pickBoss(run) === 'warden';
+  run.board = freshBoard(run, warden ? 'THE GILDED WARDEN' : 'THE HOLLOW REGENT');
   const b = run.board;
-  const list = CONFIG.boss.layout;
+  const list = warden ? CONFIG.boss.wardenLayout : CONFIG.boss.layout;
+  const rally = run.burdens.includes('rally') ? BURDENS.rally.values.hp : 0;
   for (const [type, x, y] of list) {
     const p = makePiece(run, type, x, y);
-    if (type === 'regent') {
-      p.maxHp = CONFIG.boss.regentHp + (run.burdens.includes('rally') ? BURDENS.rally.values.hp : 0);
+    if (type === 'regent' || type === 'warden') {
+      p.maxHp = (type === 'regent' ? CONFIG.boss.regentHp : CONFIG.boss.wardenHp) + rally;
       p.hp = p.maxHp;
     }
     b.pieces.push(p);

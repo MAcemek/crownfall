@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, newRunAtFloor, debugKillKing, step } from '../src/rules/index.js';
+import { newRun, newRunAtFloor, debugKillKing, step, CONFIG } from '../src/rules/index.js';
 import { generateFloor, budgetFor, FORMATION_NAMES, reinforceInterval } from '../src/rules/floors.js';
 import { attackTiles, PIECES } from '../src/rules/pieces.js';
 
@@ -18,7 +18,7 @@ test('floors 1..12 x 500 seeds respect budget, tiers and fairness', () => {
       seenNames.add(run.board.formation);
       const budget = ps.filter((p) => p.type !== 'king').reduce((s, p) => s + PIECES[p.type].value, 0);
       assert.ok(Math.abs(budget - budgetFor(floor)) <= 1, `${tag} budget ${budget}`);
-      assert.ok(ps.length <= 16, `${tag} piece cap ${ps.length}`);
+      assert.ok(ps.length <= CONFIG.floors.maxPieces, `${tag} piece cap ${ps.length}`);
       const kings = ps.filter((p) => p.type === 'king');
       assert.equal(kings.length, 1, tag);
       assert.equal(kings[0].y, 0, tag);

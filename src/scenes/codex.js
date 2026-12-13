@@ -90,7 +90,7 @@ export function createCodex(app) {
         drawSprite(ctx, type, AREA.x + 16, y + sz.h + 2);
         drawText(ctx, p.name, AREA.x + 40, y + 2, C.BONE);
         drawText(ctx, `HP ${p.hp}`, AREA.x + 40, y + 11, C.FOG);
-        drawText(ctx, `ACTS EVERY ${p.cdMax}`, AREA.x + 76, y + 11, C.FOG);
+        drawText(ctx, p.cdMax > 0 ? `ACTS EVERY ${p.cdMax}` : 'NEVER ACTS', AREA.x + 76, y + 11, C.FOG);
         drawText(ctx, p.desc, AREA.x + 40, y + 20, C.ASH);
       },
     });
@@ -127,6 +127,21 @@ export function createCodex(app) {
         drawText(ctx, `ASC ${h.ascension || 0}`, AREA.x + 160, y, C.ASH);
         drawText(ctx, h.date || '', AREA.x + AREA.w - 12, y, C.ASH, { align: 'right' });
         drawText(ctx, `KILLS ${h.kills || 0}   TURNS ${h.turns || 0}   SEED ${h.seed}`, AREA.x + 28, y + 9, C.ASH);
+      },
+    });
+  });
+  gap();
+  head('DAILY CHALLENGES', C.GOLD);
+  const dl = Array.isArray(meta.dailies) ? meta.dailies : [];
+  if (!dl.length) line('NO DAILY PLAYED YET');
+  dl.forEach((d) => {
+    rows.push({
+      h: 20,
+      draw(ctx, y) {
+        drawText(ctx, String(d.date), AREA.x + 4, y, C.BONE);
+        drawText(ctx, d.won ? 'VICTORY' : `FLOOR ${d.floor}`, AREA.x + 90, y, d.won ? C.EMBER : C.FOG);
+        drawText(ctx, `SCORE ${d.score}`, AREA.x + AREA.w - 12, y, C.EMBER, { align: 'right' });
+        drawText(ctx, `KILLS ${d.kills || 0}   TURNS ${d.turns || 0}   ${d.won ? 'WON' : 'FELL'}`, AREA.x + 4, y + 9, C.ASH);
       },
     });
   });

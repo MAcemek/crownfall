@@ -75,6 +75,8 @@ export function computeBurst(run, angle) {
   const damage = {};
   const kills = [];
   const armored = [];
+  const shielded = [];
+  const shieldUp = pieces.some((p) => p.type === 'bastion');
   const hitIds = [...counts.keys()].sort((a, b) => a - b);
   for (const id of hitIds) {
     const p = byId.get(id);
@@ -85,12 +87,16 @@ export function computeBurst(run, angle) {
       armored.push(id);
     }
     if (dmg > 0) dmg += st.emberCore;
+    if (shieldUp && p.type === 'warden' && dmg > CONFIG.boss.shieldCap) {
+      dmg = CONFIG.boss.shieldCap;
+      shielded.push(id);
+    }
     if (dmg > 0) {
       damage[id] = dmg;
       if (p.hp <= dmg) kills.push(id);
     }
   }
-  return { rays, damage, kills, armored, hitIds };
+  return { rays, damage, kills, armored, shielded, hitIds };
 }
 
 export function previewBurst(run, angle) {

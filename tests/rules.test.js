@@ -71,8 +71,8 @@ test('piece table matches the spec', () => {
 });
 
 test('boons and burdens: counts, ids, text limits', () => {
-  assert.equal(Object.keys(BOONS).length, 27);
-  assert.equal(Object.keys(BURDENS).length, 16);
+  assert.equal(Object.keys(BOONS).length, 31);
+  assert.equal(Object.keys(BURDENS).length, 18);
   for (const o of [...Object.values(BOONS), ...Object.values(BURDENS)]) {
     assert.ok(o.name && o.desc && o.desc.length <= 38, `${o.id}: ${o.desc}`);
     assert.equal(o.desc, o.desc.toUpperCase());

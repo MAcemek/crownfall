@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { newRun, step, legalMoves, previewBurst, previewAction, deriveStats } from '../src/rules/index.js';
+import { newRun, step, legalMoves, previewBurst, previewAction, deriveStats, CONFIG } from '../src/rules/index.js';
 import { testRng } from './_helpers.js';
 
 export const FLOOR_CAP = 300;
 
+const isBossPiece = (p) => p.type === 'king' || p.type === 'regent' || p.type === 'warden';
+
 export function checkInvariants(run, tag) {
   const st = deriveStats(run);
   assert.ok(run.player.hp <= st.maxHp, `${tag} hp ${run.player.hp} > ${st.maxHp}`);
-  assert.ok(run.player.embers >= 0 && run.player.embers <= st.maxEmbers + st.brazier, `${tag} embers ${run.player.embers}`);
+  assert.ok(run.player.embers >= 0 && run.player.embers <= st.maxEmbers + st.brazier + CONFIG.crossroads.emberWell, `${tag} embers ${run.player.embers}`);
   assert.ok(run.player.x >= 0 && run.player.x < 8 && run.player.y >= 0 && run.player.y < 8, `${tag} player off board`);
   const seen = new Set([`${run.player.x},${run.player.y}`]);
   for (const p of run.board.pieces) {
@@ -16,9 +18,10 @@ export function checkInvariants(run, tag) {
     assert.ok(!seen.has(k), `${tag} overlap at ${k}`);
     seen.add(k);
     assert.ok(p.hp > 0 && p.hp <= p.maxHp + 0, `${tag} piece hp ${p.hp}/${p.maxHp}`);
-    assert.ok(p.cd >= 1 && p.cd <= p.cdMax + 1, `${tag} cd ${p.cd}`);
+    if (p.type === 'bastion') assert.equal(p.cd, 0, `${tag} bastion cd`);
+    else assert.ok(p.cd >= 1 && p.cd <= p.cdMax + 1, `${tag} cd ${p.cd}`);
   }
-  if (run.phase === 'floor') assert.ok(run.board.pieces.some((p) => p.type === 'king' || p.type === 'regent'), `${tag} no king`);
+  if (run.phase === 'floor') assert.ok(run.board.pieces.some(isBossPiece), `${tag} no king`);
 }
 
 export function randomBot(run, rnd) {
@@ -31,10 +34,10 @@ export function randomBot(run, rnd) {
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 
 export function greedyBot(run) {
-  const king = run.board.pieces.find((p) => p.type === 'king' || p.type === 'regent');
+  const king = run.board.pieces.find(isBossPiece);
   const byId = new Map(run.board.pieces.map((p) => [p.id, p]));
-  const late = run.board.turn > 40; // anti-stall: after a while only the king matters
-  const weight = (p) => (p.type === 'king' || p.type === 'regent' ? 12 : late ? 0 : { pawn: 2, knight: 4, bishop: 4, rook: 6, queen: 10 }[p.type]);
+  const late = run.board.turn > 40; // anti-stall: after a while only the king matters (and the bastions shielding the warden)
+  const weight = (p) => (isBossPiece(p) ? 12 : p.type === 'bastion' ? 8 : late ? 0 : { pawn: 2, knight: 4, bishop: 4, rook: 6, queen: 10 }[p.type]);
   let best = null;
   let bestScore = -Infinity;
   const consider = (action, score) => {
@@ -79,11 +82,12 @@ const BOON_VALUE = {
   ember_harvest: 5, ward_of_ash: 6, heavy_crown: 6, focused_flare: 2, vampiric_crown: 4, first_light: 6,
   momentum: 4, salvage: 4, knights_gait: 7, volatile_dead: 6, regicide: 6, hourglass: 4, ember_core: 7,
   ember_spring: 6, brazier: 5, royal_stride: 7, omen: 3, tribute: 3, second_thoughts: 2,
+  ember_tithe: 4, cinder_ring: 3, last_stand: 3, executioner: 4,
 };
 const BURDEN_COST = {
   rally: 3, swift_knights: 3, extra_rook: 4, extra_bishop: 3, fortified_king: 2, early_promotion: 2, fog: 0,
   vengeance: 2, plated: 3, bodyguards: 1, reinforcements: 3, knight_errant: 3, zealous_pawns: 4, heavy_blows: 3,
-  dimmed: 5, no_rest: 4,
+  dimmed: 5, no_rest: 4, iron_pawns: 2, watchful_king: 2,
 };
 const boonScore = (run, id) => (BOON_VALUE[id] ?? 3) * Math.pow(0.7, run.boons.filter((b) => b === id).length);
 const REROLL_BELOW = 3;
@@ -91,6 +95,11 @@ const REROLL_BELOW = 3;
 // mode 'random': uniformly random picks (as v1). mode 'smart': value-based picks, rerolls weak offers,
 // heals at sanctuaries when hurt.
 export function pickPactAction(run, rnd, mode = 'smart') {
+  // crossroads: first option if it is enabled, else the free last one
+  if (run.phase === 'crossroads') {
+    const opts = run.crossroads.options;
+    return { type: 'crossroads', choice: opts[0].enabled ? 0 : opts.length - 1 };
+  }
   if (run.phase === 'pact') {
     if (mode === 'random') return { type: 'choosePact', index: rnd.int(run.offer.length) };
     let best = 0;
@@ -112,9 +121,9 @@ export function pickPactAction(run, rnd, mode = 'smart') {
   return { type: 'sanctuary', choice: 'boon', index: scores[1] > scores[0] ? 1 : 0 };
 }
 
-export function play(seed, bot, { ascension = 0, tag, mode = 'smart' }) {
+export function play(seed, bot, { ascension = 0, tag, mode = 'smart', unlocked = [] }) {
   const rnd = testRng(seed * 977 + 13);
-  let run = newRun({ seed, ascension });
+  let run = newRun({ seed, ascension, unlocked });
   let floorTurns = 0;
   let lastFloor = 1;
   let capped = false;
@@ -122,7 +131,7 @@ export function play(seed, bot, { ascension = 0, tag, mode = 'smart' }) {
   while (run.phase !== 'dead' && run.phase !== 'won') {
     assert.ok(++guard < 20000, `${tag} runaway`);
     let action;
-    if (run.phase === 'pact' || run.phase === 'sanctuary') action = pickPactAction(run, rnd, mode);
+    if (run.phase === 'pact' || run.phase === 'sanctuary' || run.phase === 'crossroads') action = pickPactAction(run, rnd, mode);
     else action = bot(run, rnd);
     const res = step(run, action);
     assert.notEqual(res.run, run, `${tag} bot produced invalid action ${JSON.stringify(action)}`);

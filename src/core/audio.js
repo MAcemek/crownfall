@@ -218,6 +218,15 @@ const R = {
     }
     for (const m of [69, 73, 76, 81]) tone({ type: 'triangle', f: mtof(m), dur: 1.1, v: 0.06, a: 0.03, at: t + 0.62 });
   },
+  clang() {
+    // v3: a blow glancing off the Warden's bastion-shield: inharmonic metal partials + a bright tick
+    const t = AC.currentTime;
+    noise({ dur: 0.05, v: 0.24, ft: 'highpass', f: 3200, f2: 1800, at: t });
+    for (const [f, v, d] of [[1230, 0.1, 0.34], [1710, 0.075, 0.26], [2630, 0.05, 0.2], [3480, 0.03, 0.14]]) {
+      tone({ type: 'square', f, f2: f * 0.985, dur: d, v, lp: 5200, at: t });
+    }
+    tone({ type: 'triangle', f: 410, f2: 360, dur: 0.22, v: 0.14, at: t });
+  },
   kingDeath() {
     // crown clatter: bright metallic ticks that bounce and settle
     const t = AC.currentTime;

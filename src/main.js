@@ -8,6 +8,7 @@ import { shake } from './gfx/shake.js';
 import { createTitle } from './scenes/title.js';
 import { createGame } from './scenes/game.js';
 import { createPact } from './scenes/pact.js';
+import { createCrossroads } from './scenes/crossroads.js';
 import { createPause } from './scenes/pause.js';
 import { createSettings } from './scenes/settings.js';
 import { createCodex } from './scenes/codex.js';
@@ -39,6 +40,7 @@ const app = {
     title: createTitle,
     game: createGame,
     pact: createPact,
+    crossroads: createCrossroads,
     pause: createPause,
     settings: createSettings,
     codex: createCodex,

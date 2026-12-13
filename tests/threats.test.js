@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { step, threats } from '../src/rules/index.js';
 import { makeRun, testRng } from './_helpers.js';
 
-const TYPES = ['pawn', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
+const TYPES = ['pawn', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king', 'warden', 'bastion'];
 
 function randomBoard(seed) {
   const rnd = testRng(seed);
@@ -15,7 +15,8 @@ function randomBoard(seed) {
     const y = rnd.int(8);
     if (used.has(`${x},${y}`)) continue;
     used.add(`${x},${y}`);
-    pieces.push({ type: TYPES[rnd.int(TYPES.length)], x, y, cd: 1 + rnd.int(3) });
+    const type = TYPES[rnd.int(TYPES.length)];
+    pieces.push({ type, x, y, cd: type === 'bastion' ? 0 : 1 + rnd.int(3) });
   }
   if (!pieces.some((p) => p.type === 'king')) {
     for (let x = 0; x < 8; x++) if (!used.has(`${x},0`)) { pieces.push({ type: 'king', x, y: 0, cd: 4 }); used.add(`${x},0`); break; }

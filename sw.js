@@ -1,7 +1,7 @@
 // CROWNFALL service worker: network-first (online players always get the latest deploy),
 // cache fallback so the game also runs offline after the first visit.
 // Keep PRECACHE in sync with the src/ tree; tests/pwa.test.js fails if a module is missing.
-const CACHE = 'crownfall-v1';
+const CACHE = 'crownfall-v2';
 const PRECACHE = [
   '/',
   '/index.html',
@@ -44,6 +44,7 @@ const PRECACHE = [
   '/src/rules/step.js',
   '/src/rules/threats.js',
   '/src/scenes/codex.js',
+  '/src/scenes/crossroads.js',
   '/src/scenes/end.js',
   '/src/scenes/game.js',
   '/src/scenes/howto.js',
@@ -54,6 +55,7 @@ const PRECACHE = [
   '/src/scenes/quit.js',
   '/src/scenes/settings.js',
   '/src/scenes/title.js',
+  '/src/scenes/tutorial.js',
   '/src/types.js',
 ];
 

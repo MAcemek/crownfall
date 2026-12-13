@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   animSpeed: 'NORMAL', // NORMAL | FAST | INSTANT (replaces the old fastEnemy toggle)
   reducedEffects: false,
   alwaysThreats: false,
+  tutorialSeen: false,
 });
 
 function read(key) {
@@ -57,6 +58,7 @@ export function loadSettings() {
       if (typeof o.reducedEffects === 'boolean') s.reducedEffects = o.reducedEffects;
       s.keys = mergeKeys(o.keys);
       if (typeof o.alwaysThreats === 'boolean') s.alwaysThreats = o.alwaysThreats;
+      if (typeof o.tutorialSeen === 'boolean') s.tutorialSeen = o.tutorialSeen;
     }
   } catch (e) {
     /* defaults */
@@ -74,6 +76,7 @@ export function loadMeta() {
     if (o && typeof o === 'object') {
       const m = normalizeMeta(o);
       m.highScores = m.highScores.filter((h) => h && Number.isFinite(h.score)).slice(0, 10);
+      m.dailies = Array.isArray(m.dailies) ? m.dailies.filter((d) => d && typeof d.date === 'string').slice(0, 30) : [];
       return m;
     }
   } catch (e) {

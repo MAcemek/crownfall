@@ -1,8 +1,10 @@
 // @ts-check
 // Shared JSDoc typedefs for the rules layer (no runtime code). Run `npm run typecheck`.
 
-/** @typedef {'pawn'|'knight'|'bishop'|'rook'|'queen'|'king'|'regent'} PieceType */
-/** @typedef {'floor'|'pact'|'sanctuary'|'won'|'dead'} Phase */
+/** @typedef {'pawn'|'knight'|'bishop'|'rook'|'queen'|'king'|'regent'|'warden'|'bastion'} PieceType */
+/** @typedef {'floor'|'pact'|'sanctuary'|'crossroads'|'won'|'dead'} Phase */
+/** @typedef {'normal'|'daily'|'tutorial'} RunMode */
+/** @typedef {'regent'|'warden'} BossId */
 /** @typedef {'common'|'rare'|'legendary'} Rarity */
 /** @typedef {'weapon'|'royal'|'tactical'|'court'} Category */
 
@@ -28,6 +30,7 @@
  * @property {number} turn
  * @property {number} reinforceIn
  * @property {{ x: number, y: number, type: string } | null} incoming
+ * @property {{ x: number, y: number, type: string }[]} incomingMore  further telegraphed tiles of the same wave (warden pawn walls)
  * @property {number} nextId
  * @property {string} formation
  * @property {Piece[]} pieces
@@ -61,11 +64,17 @@
 /** @typedef {RunStats} Stats */
 
 /** @typedef {{ boon: string, burden: string }} PactEntry */
+/** @typedef {{ label: string, desc: string, enabled: boolean, reason?: string }} CrossroadsOption */
+/** @typedef {{ id: string, name: string, options: CrossroadsOption[] }} CrossroadsState */
+/** @typedef {{ date: string, score: number, floor: number, won: boolean, kills: number, turns: number }} DailyEntry */
 /** @typedef {{ boons: string[] }} SanctuaryOffer */
 
 /**
  * @typedef {object} Run
  * @property {number} version
+ * @property {RunMode} mode
+ * @property {string} [dailyDate]  YYYY-MM-DD, daily runs only
+ * @property {{ boon: string, burden: string }} [dailyMods]  daily runs only
  * @property {number} seed
  * @property {number} rng
  * @property {number} ascension
@@ -75,6 +84,10 @@
  * @property {string[]} boons
  * @property {string[]} burdens
  * @property {string[]} pool
+ * @property {string[]} unlocked  meta unlock keys (or unlocked boon ids) this run was created with
+ * @property {BossId | null} boss  final boss, decided when floor 13 is generated
+ * @property {string[]} seenCrossroads
+ * @property {CrossroadsState | null} crossroads  phase 'crossroads' only
  * @property {PactEntry[] | SanctuaryOffer | null} offer
  * @property {number} rerolls  rerolls left on the current pact screen
  * @property {RunStats} stats
@@ -121,6 +134,7 @@
  * @property {number} maxAscension
  * @property {Record<string, number>} bestByAscension
  * @property {HighScore[]} highScores
+ * @property {DailyEntry[]} dailies  newest first, max CONFIG.daily.keep
  */
 
 /**
@@ -135,6 +149,7 @@
  *   | { type: 'kindle' }
  *   | { type: 'choosePact', index: number }
  *   | { type: 'reroll' }
+ *   | { type: 'crossroads', choice: number }
  *   | { type: 'sanctuary', choice: 'heal' }
  *   | { type: 'sanctuary', choice: 'boon', index: number }} Action
  */
@@ -146,7 +161,7 @@
  *   | { t: 'damage', id: number, amount: number, hp: number }
  *   | { t: 'armor', id: number }
  *   | { t: 'stun', id: number, cd: number }
- *   | { t: 'kill', id: number, type: string, x: number, y: number, cause: 'burst'|'strike'|'volatile' }
+ *   | { t: 'kill', id: number, type: string, x: number, y: number, cause: 'burst'|'strike'|'volatile'|'kindle' }
  *   | { t: 'kindle', amount: number, embers: number, ward: boolean }
  *   | { t: 'hazardStrike', axis: 'row'|'col', index: number, hit: boolean }
  *   | { t: 'hazardWarn', axis: 'row'|'col', index: number }
@@ -164,7 +179,9 @@
  *   | { t: 'newFloor', floor: number }
  *   | { t: 'ember', embers: number }
  *   | { t: 'heal', amount: number, hp: number }
- *   | { t: 'reroll' }} GameEvent
+ *   | { t: 'reroll' }
+ *   | { t: 'shielded', id: number }
+ *   | { t: 'crossroads', id: string, choice: number, text: string, gained: string[], lost: string[], hp: number }} GameEvent
  */
 
 /**
@@ -210,6 +227,10 @@
  * @property {boolean} heavyBlows
  * @property {boolean} vengeance
  * @property {boolean} earlyPromotion
+ * @property {number} emberTithe      Embers refunded by a killing burst (0 = none)
+ * @property {number} cinderRing      damage Kindle deals to adjacent foes (0 = none)
+ * @property {number} lastStand       extra shards while at 1 HP (0 = none owned)
+ * @property {number} executioner     extra strike damage vs half-HP pieces (0 = none)
  */
 
 /**
@@ -218,7 +239,9 @@
  * @property {{ shards: number, damagePerShard: number, spreadDeg: number, focusedSpreadDeg: number, range: number, maxEmbers: number, kindleAmount: number, rayStep: number }} weapon
  * @property {Record<string, { hp: number, cdMax: number, value: number }>} pieces
  * @property {{ budgets: number[], bossFloor: number, maxPieces: number, sanctuaryFloors: number[], bishopRookFrom: number, queenFrom: number, queenCapMid: number, queenLateFrom: number, queenCapLate: number, fillKnightFrom: number, balanceFrom: number, balanceWeights: { knight: number, bishop: number, rook: number, queen: number }, kingXMin: number, kingXSpan: number, initialCdBase: number, strictTries: number, maxTries: number, startX: number, startY: number, clearHeal: number, reinforce: { base: number, minInterval: number, levyMin: number, absoluteMin: number, retryIn: number, spawnCdBonus: number, knightFrom: number, mixedFrom: number, rookFrom: number } }} floors
- * @property {{ layout: [string, number, number][], regentHp: number, regentReach: number, phase2Hp: number, phase3Hp: number, phase3CdMax: number, firstSummonIn: number, summonEvery: number, summonRetry: number, hazardDamage: number }} boss
+ * @property {{ layout: [string, number, number][], regentHp: number, regentReach: number, phase2Hp: number, phase3Hp: number, phase3CdMax: number, firstSummonIn: number, summonEvery: number, summonRetry: number, hazardDamage: number, wardenLayout: [string, number, number][], wardenHp: number, wardenReach: number, wardenPhase2Hp: number, wardenPhase3Hp: number, wardenPhase3CdMax: number, wardenPhase3Steps: number, shieldCap: number, wallEvery: number, wallSize: number, wallRow: number, wallRetry: number }} boss
+ * @property {{ keep: number }} daily
+ * @property {{ floors: number[], healCost: number, emberWell: number }} crossroads
  * @property {{ floor: number, killPerValue: number, boss: number, victory: number, parTurns: number, perTurnUnderPar: number, perDamage: number, perAscension: number }} score
  * @property {{ enemyDamage: number }} combat
  * @property {{ common: number, rare: number, legendary: number }} rarityWeights
