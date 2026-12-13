@@ -19,12 +19,22 @@ export const C = Object.freeze({
 export const W = 384;
 export const H = 216;
 
+/**
+ * 2D context options for every canvas the game draws on. willReadFrequently keeps the canvas in main memory
+ * instead of on the GPU. A GPU-backed canvas can be wiped by the browser (Android Chrome drops it when the app
+ * is backgrounded, the screen locks or the GPU resets), and since glyphs, sprites, icons and the board are
+ * baked once into offscreen canvases, every one of them would then draw as nothing for the rest of the
+ * session: blank text and buttons, invisible pieces and an empty board. Main-memory canvases are never lost,
+ * and at 384x216 software drawing costs nothing.
+ */
+export const CTX_OPTS = Object.freeze({ willReadFrequently: true });
+
 /** Canvas helper: create an offscreen canvas of the given size. */
 export function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', CTX_OPTS);
   g.imageSmoothingEnabled = false;
   return c;
 }

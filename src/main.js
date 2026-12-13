@@ -1,5 +1,5 @@
 // CROWNFALL entry point: canvas, loop, scene stack, global settings/meta.
-import { W, H } from './gfx/palette.js';
+import { W, H, CTX_OPTS } from './gfx/palette.js';
 import { input } from './core/input.js';
 import { audio } from './core/audio.js';
 import { music } from './core/music.js';
@@ -17,7 +17,7 @@ import { createKeybinds } from './scenes/keybinds.js';
 import { createQuit } from './scenes/quit.js';
 
 const canvas = document.getElementById('screen');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', CTX_OPTS);
 ctx.imageSmoothingEnabled = false;
 canvas.width = W;
 canvas.height = H;
