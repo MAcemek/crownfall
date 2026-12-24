@@ -91,3 +91,7 @@ npm run typecheck
 
 Debug flags: `?seed=1234`, `?floor=13`, `?debug=1`. Runs using `floor` or `debug` are not recorded.
 If you add a file under `src/`, add it to `PRECACHE` in `sw.js` and bump `CACHE`.
+
+## License
+
+[MIT](LICENSE)
