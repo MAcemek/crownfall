@@ -1,84 +1,93 @@
+<div align="center">
+
+<img src="icons/icon-192.png" width="96" alt="Crownfall icon">
+
 # CROWNFALL
 
-A small turn-based chess roguelike. You are a lone White King with a handful of embers;
-the black court wants you dead. Survive 13 floors (12 courts, then a boss) and topple the boss: the Hollow Regent, or, once you have won a run, sometimes the Gilded Warden.
+**One king. The black court. Thirteen floors.**
 
-## Play locally
+A turn-based chess roguelike in pixel art. It runs in your browser, with no dependencies and no build step.
 
-ES modules need a web server (opening `index.html` from disk will not work):
+### [▶ Play it now](https://crownfall-kappa.vercel.app)
 
-```
-python -m http.server 5173
-```
+<img src="docs/board.png" width="800" alt="The King facing the black court on floor 5">
 
-then open http://localhost:5173.
+</div>
 
-## Modes and content (v3)
+## What is it?
 
-- **Daily challenge**: one seed per local calendar day (`YYYY-MM-DD`), the same for everyone, with a fixed starting
-  boon and burden and no meta unlocks. Only the first daily of the day is recorded (RECORDS > DAILY CHALLENGES; it never
-  enters the high scores). Later runs that day read `DAILY - PRACTICE` and are not recorded. A daily can be continued
-  from the saved run like any other.
-- **Tutorial**: a guided mini-floor (six prompts that advance on what you actually do: move, strike, read the red tiles,
-  burst, kindle, slay the king). The very first PLAY offers it once. It is always practice and never touches your save or records.
-- **Crossroads**: after the pact on floors 2, 6 and 10 you meet a strange event (Ash Shrine, Sealed Coffer, Penitent Hermit,
-  Still Pool, The Wager, Ember Well) with a choice; the last option is always free. Each event appears once per run.
-- **Second boss**: the Gilded Warden guards floor 13 on some runs. While a Bastion stands it takes at most 1 damage per
-  action (you will hear a clang), so break the Bastions first.
+You are the lone White King, and every black piece wants you dead. Step one tile at a time, watch where
+the court can strike, and fire your **Ember Burst** to cut them down. Clear 12 floors, then beat the boss on floor 13.
 
-## Tests
+- ♟️ **Chess pieces, roguelike rules.** Enemies move like the pieces you know, but they have health.
+- 🔥 **Aim your Ember Burst.** A spread shot you point by hand.
+- ✨ **Boons and burdens.** Every pact makes you stronger and the court nastier.
+- 🕯️ **Crossroads events.** Shrines, coffers and wagers between floors.
+- 👑 **Two bosses.** The Hollow Regent and the Gilded Warden.
+- 📅 **Daily challenge.** One seed a day, the same for everyone.
+- 📱 **Desktop and phone.** Keyboard, mouse or touch. Installs as an app and works offline.
 
-```
-npm test
-npm run typecheck
-```
+<table>
+<tr>
+<td><img src="docs/title.png" alt="Title screen"></td>
+<td><img src="docs/aim.png" alt="Aiming the Ember Burst"></td>
+</tr>
+<tr>
+<td align="center">Title screen</td>
+<td align="center">Aiming an Ember Burst</td>
+</tr>
+</table>
 
-`npm test` runs the rules-engine tests, the turn-manager tests and a headless bot simulation with
-Node's built-in test runner (about 90 s; no dependencies). `npm run typecheck` runs TypeScript 5
-(fetched on demand through `npx`) over `src/rules/**` and `src/types.js`.
+<div align="center">
+<img src="docs/boss.png" width="800" alt="The Hollow Regent on floor 13">
+<br>The Hollow Regent, floor 13
+</div>
 
-## Controls
+## How to play
 
-Defaults; the primary keys can be rebound in SETTINGS > KEY BINDINGS (saved in your browser).
-Arrow keys, numpad and Enter always work as well.
+1. **Move** onto a highlighted tile. Stepping onto a piece strikes it.
+2. **Read the board.** Hold `Tab` to see every threatened tile.
+3. **Burst** with `F`, aim, then fire.
+4. **Kindle** with `R` to recover embers.
+5. **Choose a pact** after each floor and climb.
+
+The first time you play, a short tutorial walks you through it.
 
 | Input | Action |
 |---|---|
-| Left-click a highlighted tile / WASD QEZC / arrows / numpad | Step (stepping onto a piece strikes it; gold brackets mark a 2-tile Procession stride) |
-| F or the BURST button | Aim mode: aim with the mouse or arrow keys, Space / click / Enter fires |
-| Mouse wheel or arrows in aim mode | Rotate the aim |
-| Esc or right-click in aim mode | Cancel aiming (Esc outside aim mode pauses) |
-| Space or right-click (outside aim mode) | Quick-fire an Ember Burst toward the cursor |
-| Shift + direction | Ember Burst in that direction |
-| Click your King or R | Kindle (recover embers) |
-| Hold Tab | Show every threat |
-| Esc | Pause (resume, restart, settings, how to play, main menu) |
+| Click a tile, `WASD` `QEZC`, arrows or numpad | Step / strike |
+| `F` or the BURST button | Aim, then `Space` / click / `Enter` to fire |
+| `Shift` + direction | Burst that way |
+| `Space` or right-click | Quick-fire toward the cursor |
+| `R` or click your King | Kindle |
+| Hold `Tab` | Show threats |
+| `Esc` | Cancel / pause |
 
-The bottom action bar (BURST / KINDLE / THREATS / MENU) is also the touch control scheme: tap a tile to
-move, tap BURST then drag to aim and tap FIRE, tap CANCEL to back out. On short landscape screens the
-canvas scales to fill the window.
+Keys can be rebound in **Settings > Key Bindings**. On touch screens, use the bar at the bottom.
 
-## Debug
+## Run it yourself
 
-URL flags: `?seed=1234` (fixed seed), `?floor=13` (jump to a floor, taking random pacts on the way),
-`?debug=1` (FPS and turn state; K kills the enemy king or Regent, H sets its hp to 15 / 6 / 1).
-Runs started with `?floor=` or played with `?debug=1` are practice runs: the end screen says
-"PRACTICE - NOT RECORDED" and they never touch your wins, unlocks or high scores. Runs with no turns
-played and no kills (for example an immediate restart) are never recorded either.
-The page exposes `window.__crownfall` for poking at the live app from the console.
+```
+git clone https://github.com/MAcemek/crownfall.git
+cd crownfall
+python -m http.server 5173
+```
 
-## Install as an app (PWA)
+Open http://localhost:5173. A web server is needed, so opening `index.html` directly will not work.
 
-CROWNFALL is an installable PWA (`manifest.webmanifest`, `sw.js`, `icons/`).
+## Development
 
-- **Android Chrome**: open the site, then use the "INSTALL CROWNFALL" pill (bottom-right) or the browser menu's
-  "Install app". It launches fullscreen and landscape.
-- **iOS Safari**: Share, then "Add to Home Screen". iOS has no install prompt API, so there is no pill there.
-- **Offline**: the service worker is network-first (online players always get the latest deploy) and falls back to
-  its cache, so the game also loads offline after the first visit.
-- **Phones in portrait** show a "ROTATE YOUR DEVICE" screen (with a "TAP TO PLAY FULLSCREEN" button that requests
-  fullscreen and locks landscape where supported); the game is paused until you rotate.
-- Hooks: `window.crownfallInstall()` / `app.install()` trigger the install prompt, `app.canInstall` says whether one is
-  available.
-- Icons are generated by `node tools/make-icons.mjs` (no dependencies). When you add or remove a file under `src/`,
-  update the `PRECACHE` list in `sw.js` (`tests/pwa.test.js` fails if a module is missing) and bump `CACHE`.
+```
+npm test            # rules engine, turn manager and a headless bot that plays the game
+npm run typecheck
+```
+
+| Folder | What's in it |
+|---|---|
+| `src/rules/` | Pure, seeded game logic |
+| `src/scenes/` | Screens |
+| `src/gfx/` | Sprites, font and particles, all drawn in code |
+| `src/core/` | Input, audio, music and saves |
+
+Debug flags: `?seed=1234`, `?floor=13`, `?debug=1`. Runs using `floor` or `debug` are not recorded.
+If you add a file under `src/`, add it to `PRECACHE` in `sw.js` and bump `CACHE`.
